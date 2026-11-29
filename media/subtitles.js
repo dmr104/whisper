@@ -1,3 +1,4 @@
+
 // Script run within the webview itself.
 (function () {
 
@@ -6,20 +7,21 @@
 	const vscode = acquireVsCodeApi();
 	// The undoStack will enable the user to reverse the changes to editing.
 	const undoStack = [];
+
+	// The following is needed to control what happens upon the processOnUndo logic when there is one element on the stack.
+	// Was the last button press an Undo Button, or did the last change come from a Bold, Italic, Underline, or a simple text change?
 	let theLastKnownEventToHaveOccurredUponTheUndoStack = { wasAnIncrement: true };
+
+	// Likewise, the following boolean is needed to overcome a special use-case of within the same div of, bold, then text-change,
+	// then scrubber, then another text change without changing the div.  Here, now without this variable, a subsequent undo 
+	// would eliminate both text changes in one swoop, which would not be the correct order of things.  
+	let theLastButtonPress = { wasA: 'scrubber' };
 
 	// The following variable is for if we select a div we are currently within via an input.
 	let globalStoredDivIdOfBlob = null;
 
 	// The following is used to pass the event.target.id of where the mouse is clicked to applyFormat
 	let globalClickBlobId = JSON.parse(localStorage.getItem('globalClickBlobId')) || undefined;
-
-	// The following stores the outerhtml of a text element.  used upon the function as processMouseClick(), 
-	// and the function as updateToExtUponFormattingChange().  To be relegated and replaced by globalLastGrabbedBlobFromDOM
-	let globalGrabbedBlobFromDOM = document.createElement('div');
-	globalGrabbedBlobFromDOM.setAttribute('class', 'segment');
-	globalGrabbedBlobFromDOM.setAttribute('contenteditable', 'true');
-    globalGrabbedBlobFromDOM.setAttribute('id', 'null');
 	
 	let globalLastGrabbedBlobFromDOM = { id: null, innerHTML: "", textContent: "" };
 
@@ -34,6 +36,8 @@
 
 	splurgeContainer = document.getElementById('splurge');
 
+	let globalDebugModeSet = false;
+
 	// The following eventListener is to be fired when the DOMContent of the page has loaded.  The message will be 
 	// used in the extension in order to trigger the initial population of the webview by the data structure.
 	window.addEventListener('DOMContentLoaded', () => {			
@@ -47,7 +51,7 @@
 		}
 			
 		);
-		document.getElementById("italicBtn").addEventListener("click", () => applyFormat("italic"));
+		document.getElementById("italicBtn").addEventListener("click", (e) => applyFormat("italic"));
 		document.getElementById("underlineBtn").addEventListener("click", () => applyFormat("underline"));
 		// allow the user to toggle whether he/she sees the contenteditable divs
 		document.getElementById("changeBtn").addEventListener("click", () =>  applyChangeButton());
@@ -56,7 +60,7 @@
 		document.getElementById("undoBtn").addEventListener("click", () => processOnUndoButton());
 		
 		// Scrubber button
-		document.getElementById("scrubberBtn").addEventListener("click", () => scrubTheBlob());
+		document.getElementById("scrubberBtn").addEventListener("click", (e) => scrubTheBlob(e));
 	
 		// Listener for messages from the extension. This function responds ultimately to the keybindings.  Note 
 		// that we simulate a click event within processButtonClick.  Goes  
@@ -66,7 +70,7 @@
 			if (message.command){
 				processButtonClick(message.command);
 			}
-		});
+		}, true);
 	
 		window.addEventListener ('message', event => { 
 			const message = event.data;
@@ -75,7 +79,7 @@
 				//console.log('id to addSegmentToSplurge from message.segment is :', message.id);
 				addSegmentToSplurge(message.segment, message.id	);
 			}
-		});
+		}, true);
 
 		window.addEventListener ('message', event => { 
 			const message = event.data;
@@ -84,7 +88,7 @@
 				//console.log('id to addSegmentToSplurge from message.segmentFromJson is :', message.id);
 				addSegmentToSplurge(message.segmentFromJson, message.id);
 			}
-		});		
+		}, true);		
 	
 		window.addEventListener ('message', event => { 
 			const message = event.data;
@@ -108,7 +112,7 @@
 						console.log('Splurge element not found at the time of event.');
 				}
 			}
-		});
+		}, true);
 
 		window.addEventListener('message', event => {
 			// We are now in the process of broadcasting from one webview to many via the extension middleman
@@ -116,12 +120,14 @@
 			if (message.postDataFromExtension === 'grabbedWholeSplurge') {
 				let myGrabbedSplurge = document.getElementById('splurge');
 				if (myGrabbedSplurge) {
-					console.log('myGrabbedSplurge from postDataFromExtension eventListener', myGrabbedSplurge);
+					if (globalDebugModeSet){
+						console.log('myGrabbedSplurge from postDataFromExtension eventListener', myGrabbedSplurge);
+					}
 					// populate the splurge from the extension to the webview
 					myGrabbedSplurge.innerHTML = message.data;
 				}
 			}
-		});
+		}, true);
 		
 		// The following is for receipt to the broadcast done to the webviews
 		window.addEventListener('message', event => {
@@ -134,37 +140,30 @@
 					splurgified.innerHTML = message.segmentHTML;
 				}
 			}
-		});
+		}, true);
 
 		// The following event listener fires whenever a keyboard key is pressed.
 		splurgeContainer.addEventListener('input', (e) => {
 			if (e.target.className = "segment") {
-				console.log('From input event Listener: ', e);
+				if (globalDebugModeSet) {
+					console.log('From input event Listener: ', e);
+				}
+				processInput(e);
 			}
-			processInput(e);
-			//e.stopPropagation();
 			// Make sure we send an update to the extension from the webView every time a key is input.
 			updateToExtUponKeyPress(e);
 			
-		});
+		}, true);
 		
 		splurgeContainer.addEventListener('click', (event) => {
 			if (event.target.id !== "splurge" && event.target.className === "segment") {
-				console.log("we have successfully gotten a segment from single click");
+				if (globalDebugModeSet) {
+					console.log("we have successfully gotten a segment from single click");
+				}
 				processMouseClick(event);
-				// event.stopPropagation();
 			}
-		});
-
-		splurgeContainer.addEventListener('dblclick', (e) => {
-				if (e.target.className = "segment") {
-					console.log("we have successfully gotten a segment from dblclick");
-				}	
-				//e.stopPropagation();
-		});
-		
+		}, true);
 	});	
-	
 
 	function updateToExtUponKeyPress(event){
 		target = event.target;
@@ -189,18 +188,12 @@
 		// in order to update the extension from the webView each time a formatting occurs 
 		// (bold, italics, underline).
 
-		// Set the innerHTML of a variable to the provided outerHTML from a global variable.
-		console.log('myBlobObj within updateToExtUponFormattingChange is:', myBlobObj);
-		console.log('liveBlobDOMElement within updateToExtUponFormattingChange is:', liveBlobDOMElement);
+		if (globalDebugModeSet){
+			console.log('myBlobObj within updateToExtUponFormattingChange is:', myBlobObj);
+			console.log('liveBlobDOMElement within updateToExtUponFormattingChange is:', liveBlobDOMElement);
+		}
 
-		//let tempDiv = document.createElement('div');
-		//tempDiv.outerHTML = globalGrabbedBlobFromDOM.outerHTML;
-		// let myStoredDiv = tempDiv.firstElementChild;
-
-		//const divID = myStoredDiv.id;
-//		let afterStoredDiv = document.getElementById(divID);
 		// We pass two fields of information from the webview to the extension.
-
 		if (myBlobObj.id) {
 				vscode.postMessage({ 
 				type: 'updateText',
@@ -216,16 +209,15 @@
 	}
 
 	function applyFormat(type) {
-		
-		console.log('undoStack from start of applyFormat ', undoStack);
-		//let storedBlobFromGlobalClick = document.getElementById(globalClickBlobId);
-		//console.log('clickDiv id is: ', globalClickBlobId);
-		//console.log('storedBlobFromGlobalClick from applyFormat is:', storedBlobFromGlobalClick);
-		//console.log('storedBlobFromGlobalClick.childNodes from applyFormat is:', storedBlobFromGlobalClick.childNodes);
-		
+
 		// Get the element where the cursor is located
 		const selection = document.getSelection();
-		console.log('selection is:', selection);
+		
+		if (globalDebugModeSet) {
+			console.log('undoStack from start of applyFormat ', undoStack);
+			console.log('selection from apply Format is:', selection);
+			console.log('selection rangeCount from applyFormat is:', selection.rangeCount);
+		}
 
 		if (!selection.rangeCount) {
 			return;
@@ -235,10 +227,10 @@
 		// expandability, although this is probably never likely to be utilized.  In practice, we are dealing
 		// with one Range only at a time, i.e. to Range object as ranges[0]. 
 		let ranges = [];
-		ranges[0] = selection.getRangeAt(0);
-
-//		for (let i = 0; i < selection.rangeCount; i++) {
-//		}
+		
+		for (let i = 0; i < selection.rangeCount; i++) {
+			ranges[i] = selection.getRangeAt(0);
+		}
 
 		/* Each item in the ranges array is now a range object representing one of the ranges in the current selection */
 
@@ -260,18 +252,23 @@
 		// Select out only Range object with i = 0, as mentioned earlier in the above comment.
 		// We use the range object in this function to find out where the user has clicked, and which input
 		// blob has been entered. This is a clean way to work and is preferable than storing everything in a 
-		// global variable, which, incidentally,the variable as globalClickBlobId does do. What we really need the 
+		// global variable, which, incidentally, the variable as globalStoredDivIdOfBlob does do. What we really need the 
 		// range object for also, is to find out what text the user has highlighted, for cursor (caret) 
 		// manipulation, and restoration upon the use to the button as undo. Think of this as a surgeon using a
 		// scalpel, in comparison to a tree-surgeon using a chainsaw.  We won't, incidentally, utilize the 
-		// variable as globalClickBlobId for manipulating DOM elements because the chainsaw breaks the UI.  That's good
+		// variable as globalStoredDivIdOfBlob for manipulating DOM elements because the chainsaw breaks the UI.  That's good
 		// to know, isn't it?
 		const i = 0;
-		console.log('range from applyFormat is', ranges[i]);
+		if (globalDebugModeSet) {
+			console.log('range from applyFormat is', ranges[i]);
+		}
 		
 		const familyOfNodes = ranges[i].commonAncestorContainer.parentNode.childNodes;
-		
-		console.log('familyOfNodes is:', familyOfNodes);
+
+		if (globalDebugModeSet) {
+			console.log('familyOfNodes is:', familyOfNodes);
+		}
+
 
 		// Find the index of the text node within which we highlighted
 	
@@ -283,25 +280,32 @@
 			}
 		}
 
-		console.log('commonAncestorContainer.parentElement.nodeType is:', ranges[i].commonAncestorContainer.parentElement.nodeType);
+		if (globalDebugModeSet) {
+			console.log('commonAncestorContainer.parentElement.nodeType is:', ranges[i].commonAncestorContainer.parentElement.nodeType);
+		}
+
 
 		if (!ranges[i].commonAncestorContainer.parentElement.nodeType === Node.ELEMENT_NODE) {return;}
 		if (ranges[i].commonAncestorContainer.parentElement.childNodes[index].nodeName === 'STRONG') {return;}
 		if (ranges[i].commonAncestorContainer.parentElement.childNodes[index].nodeName === 'U') {return;}
 		if (ranges[i].commonAncestorContainer.parentElement.childNodes[index].nodeName === 'EM') {return;}
 		
-		console.log('the place where you clicked is internally a text node', ranges[i].commonAncestorContainer.parentNode.childNodes[index].nodeType);
-		console.log('And its parent is of node_type:', ranges[i].commonAncestorContainer.parentNode.nodeType);
-		console.log('THE INDEX is: ', index);
-		
+		if (globalDebugModeSet) {
+			console.log('the place where you clicked is internally a text node', ranges[i].commonAncestorContainer.parentNode.childNodes[index].nodeType);
+			console.log('And its parent is of node_type:', ranges[i].commonAncestorContainer.parentNode.nodeType);
+			console.log('THE INDEX is: ', index);			
+		}
+
 		if (ranges[i].commonAncestorContainer.parentNode.childNodes[index].nodeType === Node.TEXT_NODE) {
 			const dynamicallyGrabbedBlobID = ranges[i].commonAncestorContainer.parentNode.id;
 			const dynamicallyGrabbedBlobHTML = ranges[i].commonAncestorContainer.parentNode.innerHTML;
-			const dynamicallyGrabbedBlobLength = ranges[i].startContainer.length;
+			
+
+			if (globalDebugModeSet) {
+				console.log('selection.getComposedRanges()', selection.getComposedRanges());			
+			}
 
 			// exit the wider function if a selection of text crosses node boundaries, or crosses a <br>
-			console.log('selection.getComposedRanges()', selection.getComposedRanges());
-			
 			if (!selection.getComposedRanges()){ return; };
 			
 			const gottenNode = ranges[i].commonAncestorContainer.parentNode.childNodes[index];
@@ -310,136 +314,113 @@
 			let gottenNodeText = gottenNode.textContent;
 			
 			const tagNode = document.createElement(tag);
-			
-			//const newBlobElement = document.createElement('div');
-			//newBlobElement.setAttribute('class', 'segment');
-			//newBlobElement.setAttribute('contenteditable', 'true');
-			//newBlobElement.setAttribute('id', dynamicallyGrabbedBlobID);
-			//console.log('newBlobElement Before DOM manipulation is:', newBlobElement);
-			
+			if (globalDebugModeSet) {
+				console.log('selection.getRangeAt(0)', selection.getRangeAt(0));
+				console.log('ranges[i].commonAncestorContainer.parentNode.childNodes[index] via gottenNode variable is: ', gottenNode);
+				
+				console.log('my gottenNode derives from: ', ranges[i].commonAncestorContainer.parentNode.childNodes[index]);
+				console.log('my gottenNode parent node is: ', ranges[i].commonAncestorContainer.parentNode);			
+			}
 
-			console.log('selection.getRangeAt(0)', selection.getRangeAt(0));
-			console.log('ranges[i].commonAncestorContainer.parentNode.childNodes[index] via gottenNode variable is: ', gottenNode);
-			
-			console.log('my gottenNode derives from: ', ranges[i].commonAncestorContainer.parentNode.childNodes[index]);
-			console.log('my gottenNode parent node is: ', ranges[i].commonAncestorContainer.parentNode);
-			console.log(' A NEW aPPROaCH is ', ranges[i].commonAncestorContainer.parentNode.children[dynamicallyGrabbedBlobID]); 
 			// Store a copy of the ranges's startOffSet and endOffset before the update to the DOM changes everything
-			const myStartOffset = ranges[i].startOffset;
-			const myEndOffset = ranges[i].endOffset; 
-			console.log('from applyFormat BEFORE startContainer, startOffset, endContainer, endOffSet, isConnected', ranges[i].startContainer, ranges[i].startOffset, ranges[i].endContainer, ranges[i].endOffset, ranges[i].startContainer.isConnected);
+			let myStartOffset = ranges[i].startOffset;
+			let myEndOffset = ranges[i].endOffset; 
+
+			if (myStartOffset === myEndOffset) {
+				return;
+			}
+
+			if (globalDebugModeSet) {
+				console.log('from applyFormat BEFORE startContainer, startOffset, endContainer, endOffSet, isConnected', ranges[i].startContainer, ranges[i].startOffset, ranges[i].endContainer, ranges[i].endOffset, ranges[i].startContainer.isConnected);				
+			}
 
 			const formerString = gottenNodeText.slice(0, ranges[i].startOffset);
 			const middleString = gottenNodeText.slice(ranges[i].startOffset, ranges[i].endOffset);
-			const latterString = gottenNodeText.slice(ranges[i].endOffset);
+			let latterString = gottenNodeText.slice(ranges[i].endOffset);
 			const newTextFormer = document.createTextNode(formerString);
-			console.log('tagNode BEFORE textContent after DOM manipulation is:', tagNode);
+			if (globalDebugModeSet) {
+				console.log('tagNode BEFORE textContent after DOM manipulation is:', tagNode);				
+			}
+
 			tagNode.textContent = middleString;
-			console.log('tagNode AFTER textContent after DOM manipulation is:', tagNode);
+			if (globalDebugModeSet) {
+				console.log('tagNode AFTER textContent after DOM manipulation is:', tagNode);				
+			}
+
 			const newTextLatter = document.createTextNode(latterString);
 			
-			// We cannot use `blobHTML: globalGrabbedBlobFromDOM`. So, we use `dynamicallyGrabbedBlobHTML` here, not later, 
-			// because we want to record on the undo stack, a record of what the item was, and not what it will have 
-			// become after DOM manipulation. Note that once we ought to desist from communicating this value of 
-			// `dynamicallyGrabbedBlobHTML` via global variables in favour of subsequent delegated function calls 
-			// within applyFormat, passing this data as a parameter to these delegated functions. 
+			// We use `dynamicallyGrabbedBlobHTML` here, not later, because we want to record on the undo stack, 
+			// a record of what the item was, and not what it will have become after DOM manipulation. 
 			
+			// We ought to desist from communicating this value of  `dynamicallyGrabbedBlobHTML` via global 
+			// variables in favour of subsequent delegated function calls within applyFormat, passing this data 
+			// as a parameter to these delegated functions. 
+			
+			// We don't need to store the value as textContent within the following as it would be redundant information.
 			const myObjectToPushToUndoStack = {
 				id: dynamicallyGrabbedBlobID, 
 				cursor: { 'startOffset': myStartOffset, 'endOffSet': myEndOffset, 'middleNewNodes': index + 1 }, 
-				blobHTML: dynamicallyGrabbedBlobHTML,
-				length: dynamicallyGrabbedBlobLength
+				blobHTML: dynamicallyGrabbedBlobHTML
 			};
 			
-			undoStack.push(myObjectToPushToUndoStack);			
-
-			//tagNode.insertAdjacentText( 'afterbegin', middleString);
-
-			//newBlobElement.append(formerString, tagNode, latterString);
-			//newBlobElement.append(formerString, tagNode, latterString);
-
-			// ranges[i].commonAncestorContainer.parentNode.children[index].remove();
-			// Now we manipulate the DOM
-			// const myInnerDivs = splurgeContainer.children;
-			//console.log('myInnerDivs :', myInnerDivs);		
-			//const myArray = Array.from(myInnerDivs);
-			console.log('ranges[i].commonAncestorContainer; from applyFormat :', ranges[i].commonAncestorContainer);
-			console.log('ranges[i] from applyFormat :', ranges[i]);
-					
-			//myArray[globalLastGrabbedBlobFromDOM.id];
-			//console.log('myArray :', myArray);
-			
-			//This one
-			//ranges[i].commonAncestorContainer.parentNode.replaceChild(newBlobElement, ranges[i].commonAncestorContainer.parentNode.childNodes[index]);
+			undoStack.push(myObjectToPushToUndoStack);
+			if (globalDebugModeSet) {
+				console.log('ranges[i].commonAncestorContainer; from applyFormat :', ranges[i].commonAncestorContainer);
+				console.log('ranges[i] from applyFormat :', ranges[i]);				
+			}
 
 			ranges[i].commonAncestorContainer.parentNode.childNodes[index].replaceWith(newTextFormer, tagNode, newTextLatter);
-			
-			console.log('ranges[i].commonAncestorContainer.parentNode.children[dynamicallyGrabbedBlobID].nodeType', ranges[i].commonAncestorContainer.parentNode.children[dynamicallyGrabbedBlobID].nodeType);
 
-			console.log('ranges[i].commonAncestorContainer.parentNode.children[dynamicallyGrabbedBlobID].childNodes', ranges[i].commonAncestorContainer.parentNode.children[dynamicallyGrabbedBlobID].childNodes);
-
-			console.log('splurgeContainer.children[dynamicallyGrabbedBlobID].childNodes', splurgeContainer.children[dynamicallyGrabbedBlobID].childNodes);
-
-			// ranges[i].commonAncestorContainer.parentNode.parentElement.replaceChild(newBlobElement, myArray[globalLastGrabbedBlobFromDOM.id]);		
-
-			// Remember to now store a the value of which DOM has been most recently altered within the global as 
-			// theDivMostRecentlyAltered, which will be read by  
-
-			//ranges[i].deleteContents();
-			//ranges[i].selectNodeContents(myParentElement);
-			// Move cursor after the inserted node
-			//ranges[i].setStartBefore(myText);
-			//ranges[i].setEndAfter(myText);	
-
-			
-			// storedBlobFromGlobalClick.innerHTML = newBlobDiv.innerHTML;
-			console.log('from applyFormat AFTER startContainer, startOffset, endContainer, endOffSet, isConnected', ranges[i].startContainer, ranges[i].startOffset, ranges[i].endContainer, ranges[i].endOffset, ranges[i].startContainer.isConnected);
-
-			// console.log('newBlobElement AFTER DOM manipulation is:', newBlobElement);
-			
-
-			// wrapper.textContent = ranges[i].startContainer;
-			// Replace the selected contents
-			//ranges[i].deleteContents();
-			//ranges[i].insertNode(wrapper);
-			
-			// Move cursor after the inserted node
-			//ranges[i].setStartAfter(storedBlobFromGlobalClick);
-			//ranges[i].setEndAfter(storedBlobFromGlobalClick);
-			
-			// ranges[i].selectNodeContents(myParentElement);
-			// Move cursor after the inserted node
-			// ranges[i].setStartBefore(myParentElement);
-			// ranges[i].setEndAfter(myParentElement);	
-			// Update selection
-			
+			if (globalDebugModeSet) {
+				console.log('ranges[i].commonAncestorContainer.parentNode.children[dynamicallyGrabbedBlobID].nodeType', ranges[i].commonAncestorContainer.parentNode.children[dynamicallyGrabbedBlobID].nodeType);
 	
-			selection.removeAllRanges();
-			selection.addRange(ranges[i]);
-
-			if (true) {			
-				// Make sure we record this change in order to give the possibility of reversing it.
+				console.log('ranges[i].commonAncestorContainer.parentNode.children[dynamicallyGrabbedBlobID].childNodes', ranges[i].commonAncestorContainer.parentNode.children[dynamicallyGrabbedBlobID].childNodes);
 	
-				} else {
-					//storedBlobFromGlobalClick.innerHTML = storedBlobFromGlobalClick.outerHTML;
-					//console.log("DOES THIS EVER FIRE??????");
-					//performUndoEventFormat('do');
+				console.log('splurgeContainer.children[dynamicallyGrabbedBlobID].childNodes', splurgeContainer.children[dynamicallyGrabbedBlobID].childNodes);
+	
+				console.log('from applyFormat AFTER startContainer, startOffset, endContainer, endOffSet, isConnected', ranges[i].startContainer, ranges[i].startOffset, ranges[i].endContainer, ranges[i].endOffset, ranges[i].startContainer.isConnected);
 			}
-				
-			// console.log('Last on undostack is ', undoStack[undoStack.length - 1]);
-			// console.log('range is ', range);
 			
-			// console.log('selection is ', selection);
+			
+			function myFunc(dynBlobID) {
+				const anotherRestoreCursorApplyRange = document.createRange();
+				let linkedTextNode = ranges[i].startContainer.lastChild;
+				//children[dynamicallyGrabbedBlobID].childNodes[2];
+				console.log('linkedTextNode from applyFormat requestAnimationFrame ', linkedTextNode);
+				console.log('ranges[i] from applyFormat requestAnimationFrame ', ranges[i]);
+				const halfway = Math.ceil(linkedTextNode.textContent.length / 2);
+				const startOff = halfway;
+				const endOff = halfway;
+				anotherRestoreCursorApplyRange.setStart(linkedTextNode, startOff);
+				anotherRestoreCursorApplyRange.setEnd(linkedTextNode, endOff);
+				console.log('startOffset and EndOffset to range :', startOff, endOff);
+				sel = document.getSelection();
+				sel.removeAllRanges();
+				sel.addRange(anotherRestoreCursorApplyRange);
+				console.log('splurgeContainer.childNodes is ', splurgeContainer.childNodes);
+			}
+
+			requestAnimationFrame(() => {
+				myFunc(dynamicallyGrabbedBlobID);
+			});
+			
+			// We will need the following within processInput()
+			theLastButtonPress.wasA = 'format';
+
+			console.log("IGUANAS is ", ranges[i].commonAncestorContainer.parentNode.childNodes[dynamicallyGrabbedBlobID]);
+			// Now we need to pass the following values globally to the function as processInput()
+			globalLastGrabbedBlobFromDOM.id = ranges[i].commonAncestorContainer.parentNode.childNodes[dynamicallyGrabbedBlobID].id;
+			globalLastGrabbedBlobFromDOM.innerHTML = ranges[i].commonAncestorContainer.parentNode.childNodes[dynamicallyGrabbedBlobID].innerHTML;
+			globalLastGrabbedBlobFromDOM.textContent = ranges[i].commonAncestorContainer.parentNode.childNodes[dynamicallyGrabbedBlobID].textContent;
+			 
 			// Make sure that the update to the DOM is transmitted from webview to extension ever time we 
 			// invoke this command.
 			console.log('undoStack from end of applyFormat ', undoStack);
+			if (globalDebugModeSet) {
+			}
 			updateToExtUponFormattingChange(myObjectToPushToUndoStack, dynamicallyGrabbedBlobID);
-		}
-		
-		
-		
+		}		
 	}
-
 
 	const processButtonClick = function(args) {
 		// message.command is the args object from package.json
@@ -493,108 +474,163 @@
         console.log('EVENT in processMouseClick :', event);
 		console.log('undoStack from processMouseClick is :', undoStack);
 
-		// move up to the div element with an id on it
-		//while (!target.id){
-		//	target = target.parentNode;
-		//}
-
-		// globalClickBlobId is global, as is globalGrabbedBlobFromDOM which being a string is passed by value.
+		// globalClickBlobId is global, as is globalLastGrabbedBlobFromDOM which being a string is passed by value.
 		// We can use this fact to reconstruct an HTMLELement in the function updatetoExtUponFormattingChange.
+
+		// This is needed within scrubTheBlob()
 		globalClickBlobId = target.id;
 		// Here we store this global variable to persist it in the webview 
 		localStorage.setItem('globalClickBlobId', JSON.stringify(globalClickBlobId));
-		let localGrabbedBlobFromDom = document.getElementById(event.target.id);
-		console.log('globalLastGrabbedBlobFromDOM from processMouseClick PRIOR is ', globalLastGrabbedBlobFromDOM);
-		console.log('localGrabbedBlobFromDOM from processMouseClick PRIOR is ', localGrabbedBlobFromDom);
-		console.log('splurgeContainer from processMouseClick PRIOR is ', splurgeContainer);
-		
 
-		// The globalGrabbedBlobFromDOM global varible is used to commmunicate information to the function as 
-		// updateToExtUponFormattingChange
+		let localGrabbedBlobFromDom = document.getElementById(event.target.id);
+		if (globalDebugModeSet) {
+			console.log('globalLastGrabbedBlobFromDOM from processMouseClick PRIOR is ', globalLastGrabbedBlobFromDOM);
+			console.log('localGrabbedBlobFromDOM from processMouseClick PRIOR is ', localGrabbedBlobFromDom);
+			console.log('splurgeContainer from processMouseClick PRIOR is ', splurgeContainer);			
+		}
+		
+		// The globalLastGrabbedBlobFromDOM global varible is used to commmunicate information to the function as 
+		// updateToExtUponFormattingChange and scrubTheBlob()
 		if (localGrabbedBlobFromDom.className === "segment") {
 			console.log("SEGMENT YES");
 			globalLastGrabbedBlobFromDOM.id = localGrabbedBlobFromDom.id;
 			globalLastGrabbedBlobFromDOM.textContent = localGrabbedBlobFromDom.textContent;	
 			globalLastGrabbedBlobFromDOM.innerHTML = localGrabbedBlobFromDom.innerHTML;
-			globalLastGrabbedBlobFromDOM.length = localGrabbedBlobFromDom.textContent.length;
-			
-			console.log('globalLastGrabbedBlobFromDOM from processMouseClick AFTER is ', globalLastGrabbedBlobFromDOM);
-			console.log('localGrabbedBlobFromDOM from processMouseClick AFTER is ', localGrabbedBlobFromDom);
-
+			if (globalDebugModeSet) {
+				console.log('globalLastGrabbedBlobFromDOM from processMouseClick AFTER is ', globalLastGrabbedBlobFromDOM);
+				console.log('localGrabbedBlobFromDOM from processMouseClick AFTER is ', localGrabbedBlobFromDom);
+			}
 		}
-		// globalClickBlobId and globalStoredDivIdOfBlob are globally scoped
-		console.log('splurgeContainer from processMouseClick AFTER is ', splurgeContainer);
-
-
-		// console.log('globalClickBlobId is ', globalClickBlobId);
-		// console.log('target is ', target);
+		if (globalDebugModeSet) {
+			console.log('splurgeContainer from processMouseClick AFTER is ', splurgeContainer);			
+		}
 	};
-
 
 		// The function as processInput is fired whenever a key is pressed on the keyboard
 		processInput = function (event) {
+			
 			const localInputDivIdOfBlob = event.target.id;
 			const eventTargetInnerHTML = event.target.innerHTML;
-			console.log('Caught in a trap, from processInput eventTarget:', event.target);
-			console.log('Caught in a trap, from processInput eventTargetInnerHTML :', eventTargetInnerHTML);
-			console.log('Caught in a trap, from processInput globalLastGrabbedBlobFromDOM :', globalLastGrabbedBlobFromDOM); 
-			console.log('Caught in a trap, from processInput undoStack is ', undoStack);
-			
+
+			if (globalDebugModeSet) {
+				console.log('Caught in a trap, from processInput eventTarget:', event.target);
+				console.log('Caught in a trap, from processInput eventTargetInnerHTML :', eventTargetInnerHTML);
+				console.log('Caught in a trap, from processInput globalLastGrabbedBlobFromDOM :', globalLastGrabbedBlobFromDOM); 
+				console.log('Caught in a trap, from processInput undoStack is ', undoStack);				
+			}
+
 			let myLocalGrabbedBlobFromDom = document.getElementById(localInputDivIdOfBlob);
+
+			console.log("Caught in a trap, from processInput localInputDivIdOfBlob :", localInputDivIdOfBlob);
 			console.log("Caught in a trap, from processInput myLocalGrabbedBlobFromDom :", myLocalGrabbedBlobFromDom);
-			console.log('event from processInput is :', event); 
-			console.log("Caught in a trap, from processInput lastGrabbedBlobFromDom.innerHTML.length :", globalLastGrabbedBlobFromDOM.innerHTML.length); 
-			console.log("Caught in a trap, from processInput lastGrabbedBlobFromDom.textContent.length :", globalLastGrabbedBlobFromDOM.innerHTML.length); 
+			console.log("Caught in a trap, from processInput globalLastGrabbedBlobFromDOM :", globalLastGrabbedBlobFromDOM);
 			
-			// If we are the cursor is not within a blob 
-			// was testing upon !globalStoredDivIdOfBlob
-			//if (!localInputDivIdOfBlob) { // No ID is currently found from local blob
-			//	return;
-			//}
+			if (globalDebugModeSet) {
+			}
+			console.log("theLastButtonPress.wasA from processInput is :", theLastButtonPress.wasA);
+			console.log('event from processInput is :', event); 
+			console.log("Caught in a trap, from processInput lastGrabbedBlobFromDom.innerHTML :", globalLastGrabbedBlobFromDOM.innerHTML); 
+			console.log("Caught in a trap, from processInput lastGrabbedBlobFromDom.innerHTML.length :", globalLastGrabbedBlobFromDOM.innerHTML.length); 
+
+			// The following is required for if the sequence of events should be all within the same blob:  bold, then text-change,
+			// then scrubber, then another text change without changing the textfocus area; then to circumvent a subsquent Undo button
+			// press eliminating both the textchanges in one swoop (which would not be the correct order of things), we store the text 
+			// change that we have rewinded until, upon the undoStack and continue with our processing hereafter.  
+			if (theLastButtonPress.wasA === 'scrubber' && myLocalGrabbedBlobFromDom.id === globalLastGrabbedBlobFromDOM.id) {
+				undoStack.push({
+					id: globalLastGrabbedBlobFromDOM.id,
+					blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+					textContent: globalLastGrabbedBlobFromDOM.textContent
+				});
+			}
 					
-			// globalGrabbedBlobFromDOM will always track the segment location which has been clicked within: 
+			// globalLastGrabbedBlobFromDOM will always track the segment location which has been clicked within --- 
 			// see `processMouseClick()`.
+
 			// The following occurs if the first text change occurs upon a virgin undoStack.  
 			if (undoStack.length === 0 && theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === true) {
 				undoStack.push({
 					id: globalLastGrabbedBlobFromDOM.id,
 					blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
-					textContent: globalLastGrabbedBlobFromDOM.textContent,
-					length: globalLastGrabbedBlobFromDOM.textContent.length
+					textContent: globalLastGrabbedBlobFromDOM.textContent
 				});	
-				globalStoredDivIdOfBlob = localInputDivIdOfBlob;
 				// We will need `theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement` to determine what happened last time 
 				// when undoing text within processOnUndoButton(). If so then this is a re-occurence.  The default value applied at the 
 				// start of this file indicates what happens at the beginning, i.e. the direction as `theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = true`.
 				theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = true;
-				console.log('undoStack from processInput first go is :', undoStack);
 				return;
 			} 
 				
+			// The following occurs upon the scenario whereby the undoStack is empty and the previous event had been the Undo Button press
 			if (undoStack.length === 0 && theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === false) {
 				// Reverse the direction of the arrow as `theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement` but 
 				// don't change what has already been kept on the stack at undoStack[0] by processOnUndoButton()
 				theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = true;
-				console.log('undoStack from processInput first go is :', undoStack);
 				return;
 			} 
 			
 			// Otherwise/else undoStack is not empty, i.e. undoStack.length is 1 or greater.
 			// Condition upon whether the user has selected a new segment after inputting as many keys as she likes into the old one
-			if (globalStoredDivIdOfBlob !== localInputDivIdOfBlob) {  // No match, i.e. we have moved to another box.	
-				undoStack.push({
+			if (globalStoredDivIdOfBlob === myLocalGrabbedBlobFromDom.id) {  // Match. 
+				// This is the case for when we typed 2 or more characters into an input box.
+					if (theLastButtonPress.wasA === 'format') {
+					console.log("last button format detected is yes.");
+					undoStack.push({
 					id: globalLastGrabbedBlobFromDOM.id,
 					blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
-					textContent: globalLastGrabbedBlobFromDOM.textContent,
-					length: globalLastGrabbedBlobFromDOM.textContent.length
-				});
-				// Now update the global variable as globalStoredDivIdOfBlob in order to perform this test the next time
-				globalStoredDivIdOfBlob = localInputDivIdOfBlob;
-				theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = true;
-				console.log('undoStack from processInput is :', undoStack);
-				return;
-			} 	
-		
+					textContent: globalLastGrabbedBlobFromDOM.textContent
+					});
+				}
+			} else {
+				// No match, i.e. we have moved to another box, or erstwhile in the previous postive case, we have continued typing 
+				// in towards the same box after a format button.  NOTE THAT THE FIRST TIME THROUGH THIS CONDITION FIRES BECAUSE THE 
+				// CONDITION ONLY BECOMES INVALIDATED AT THE END OF processInput() when 
+				// we do "globalStoredDivIdOfBlob = localInputDivIdOfBlob".
+				console.log('BANANAS: ');
+				switch (theLastButtonPress.wasA) {
+					// The following is for if we did a format change prior and immediately followed it by an input keyboard event
+					// within the same blob, without having clicked upon the mouse anywhere
+					case 'format':
+						console.log("last button format detected is yes.");
+						undoStack.push({
+						id: globalLastGrabbedBlobFromDOM.id,
+						blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+						textContent: globalLastGrabbedBlobFromDOM.textContent
+						});
+						break;
+
+					// Here, we are relying upon the values of globalLastGrabbedBlobFromDOM which were set by processMouseClick()
+					case 'keyboardInput':
+						undoStack.push({
+						id: globalLastGrabbedBlobFromDOM.id,
+						blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+						textContent: globalLastGrabbedBlobFromDOM.textContent
+						});
+						break;
+
+					case 'scrubber':
+						undoStack.push({
+						id: globalLastGrabbedBlobFromDOM.id,
+						blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+						textContent: globalLastGrabbedBlobFromDOM.textContent
+						});
+						break;
+
+
+					// otherwise, our previous input was a mouse click into a different blob
+					default:
+						undoStack.push({
+						id: myLocalGrabbedBlobFromDom.id,
+						blobHTML: myLocalGrabbedBlobFromDom.innerHTML,
+						textContent: myLocalGrabbedBlobFromDom.textContent
+						});
+				}
+			}	
+			// Now update the global variable as globalStoredDivIdOfBlob in order to perform this test the next time
+			globalStoredDivIdOfBlob = localInputDivIdOfBlob;
+			theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = true;
+			theLastButtonPress.wasA = 'keyboardInput';
+			console.log('undoStack from processInput is :', undoStack);	
 		};
 
 	function addSegmentToSplurge(mytext, id) {
@@ -636,11 +672,19 @@
 	function processOnUndoButton () {
 		// Record the direction of array traversal by recording the last known event at undoStack.length === 2,, which means 
 		// that after the pop() the length of the undoStack would thence become 1, 
-			
-		// Now put back onto the undoStack what we took off it if we have popped down to the final member.
-		// If `theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === false` then the undoStack has been
-		//  used before and nevertheless is now empty. The following occurs if the user has clicked undo button so 
-		// many times that the undoStack is empty and then continues to type within the same blob div, i.e. when a 
+		
+		if (undoStack.length === 1) {
+			// We have only one element remaining on the stack so cache it as a local variable to be put back again onto the 
+			// undoStack at the end of this function. It doesn't matter which direction (increment or decrement) we are moving 
+			// in because "undoStack.length === 0" going to "undoStack.length === 1" still requires the same logic at this point 
+			// than "undoStack.length === 2" going to "undoStack.length === 1". 
+			globalLocalCachedUndoStackIsEmptiedBlob = undoStack[0];
+		}		
+
+		// Now if we have proceeded to click undo all the way down the stack, put back onto the undoStack what we took off it 
+		// if we have popped down to the final member. If `theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === false` 
+		// then the undoStack has been used before and nevertheless is now empty. The following occurs if the user has clicked undo 
+		// button so many times that the undoStack is empty and then continues to type within the same blob div, i.e. when a 
 		// performUndoEventFormat() occurs upon an empty undoStack. But it won't occur upon the increment-the-stack direction
 		if (undoStack.length === 0 && theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === false) {
 				if (globalLocalCachedUndoStackIsEmptiedBlob) {
@@ -649,47 +693,56 @@
 				theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === true;
 		}
 
-		if (undoStack.length === 1) {
-			// undoStack at the end of this function.
-			// We have only one element remaining on the stack so cache it as a local variable to be put back again onto the 
-			globalLocalCachedUndoStackIsEmptiedBlob = undoStack[0];
-		}
-
-
 		// If we run out of object members on the stack, then the pop() from the stack will return undefined.
 		const mostRecentFromStack = undoStack.pop();
-		console.log('HELP undoStack from processOnUndoButton is ', undoStack);
+
+		if (globalDebugModeSet) {
+			console.log('undoStack from processOnUndoButton is ', undoStack);			
+		}
+
+		// Important to return if there was nothing on the undoStack to take off
+		if (!mostRecentFromStack) {
+			return;	
+		}
+
 		let grabbedBlobByIdFromDOM = document.getElementById(mostRecentFromStack.id);
-		console.log('most recent from stack, :', mostRecentFromStack, 'grabbedBlobByIdFromDOM is, :', grabbedBlobByIdFromDOM.parentNode);
+
+		if (globalDebugModeSet) {
+			console.log('most recent from stack, :', mostRecentFromStack, 'grabbedBlobByIdFromDOM is, :', grabbedBlobByIdFromDOM.parentNode);
+		}
+
 		// Logic is for smooth user experience depending upon where they left off when undo was pressed
 		if (mostRecentFromStack.cursor) {	
 			// if the last on stack was from a formatting alteration
-			console.log('mostRecentFromStack from processOnUndoButton passsing to performUndoEventFormat:', mostRecentFromStack);
-			console.log('grabbedBlobByIdFromDOM from processOnUndoButton passing to performUndoEventFormat :', grabbedBlobByIdFromDOM);
-			// console.log('A b/it/u alteration');
+			if (globalDebugModeSet) {
+				console.log('mostRecentFromStack from processOnUndoButton passsing to performUndoEventFormat:', mostRecentFromStack);
+				console.log('grabbedBlobByIdFromDOM from processOnUndoButton passing to performUndoEventFormat :', grabbedBlobByIdFromDOM);
+			}		
 			performUndoEventFormat(mostRecentFromStack, grabbedBlobByIdFromDOM);
 			
 		} else { // undoStack was empty before pop()
 			// the last on stack is from a text alteration change
-			console.log('mostRecentFromStack from processOnUndoButton passsing to performUndoEventTextChange: ', mostRecentFromStack);
-			console.log('grabbedBlobByIdFromDOM from processOnUndoButton passing to performUndoEventTextChange :', grabbedBlobByIdFromDOM);
+			if (globalDebugModeSet) {
+				console.log('mostRecentFromStack from processOnUndoButton passsing to performUndoEventTextChange: ', mostRecentFromStack);
+				console.log('grabbedBlobByIdFromDOM from processOnUndoButton passing to performUndoEventTextChange :', grabbedBlobByIdFromDOM);		
+			}
+		
 			// console.log('A text alteration ');					
 			performUndoEventTextChange(mostRecentFromStack, grabbedBlobByIdFromDOM);
 		}
-
 		theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = false; 
-		
-		
+
 		// We need to set the values of globalLastGrabbedBlobFromDOM so that when an UndoButton press occurs and 
 		// the user subequently continues to press keys on the keyboard, without having clicked the mouse, the 
 		// processInput() function will continue to work  
 		globalLastGrabbedBlobFromDOM.id = grabbedBlobByIdFromDOM.id;
 		globalLastGrabbedBlobFromDOM.textContent = grabbedBlobByIdFromDOM.textContent;	
 		globalLastGrabbedBlobFromDOM.innerHTML = grabbedBlobByIdFromDOM.innerHTML;
-		globalLastGrabbedBlobFromDOM.length = grabbedBlobByIdFromDOM.textContent.length;
+		if (globalDebugModeSet) {
+			console.log('globalLastGrabbedBlobFromDOM from processMouseClick AFTER is ', globalLastGrabbedBlobFromDOM);
+			console.log('grabbedBlobByIdFromDOM from processMouseClick AFTER is ', grabbedBlobByIdFromDOM);			
+		}
 		
-		console.log('globalLastGrabbedBlobFromDOM from processMouseClick AFTER is ', globalLastGrabbedBlobFromDOM);
-		console.log('grabbedBlobByIdFromDOM from processMouseClick AFTER is ', grabbedBlobByIdFromDOM);
 
 		// Make sure we update extension from the webview.
 		updateToExtUponFormattingChange(mostRecentFromStack, grabbedBlobByIdFromDOM);
@@ -697,12 +750,12 @@
 
 	function performUndoEventFormat (mostRecentFromUndoStack, grabbedBlobByIdFromDOM) {
 			// This reverses a formatting change like bold, or underline
+			if (globalDebugModeSet) {
+			}
 			console.log('undoStack from start of performUndoEventFormat', undoStack);
-			console.log("From performUndoEventFormat mostRecentFromUndoStack, ", mostRecentFromUndoStack);
-
-			// grab element from DOM. 
+			console.log("From performUndoEventFormat mostRecentFromUndoStack, ", mostRecentFromUndoStack);		
 			console.log('From performUndoEventFormat grabbedBlobByIdFromDOM.children prior to it being updated is: ', grabbedBlobByIdFromDOM.children);
-
+		
 			// The following replaces a [textNode, tagElement, textNode] by a conglomerated textNode called newlyCreatedTotalTextNode 
 			const whichCurrentNode = mostRecentFromUndoStack.cursor.middleNewNodes;
 			console.log('grabbedBlobByIdFromDOM.childNodes are ', grabbedBlobByIdFromDOM.childNodes);
@@ -716,42 +769,29 @@
 			grabbedBlobByIdFromDOM.childNodes[whichCurrentNode].remove();
 			console.log('From performUndoEventFormat grabbedBlobByIdFromDOM after it being updated is: ', newlyCreatedTotalTextNode);
 
-			// update the DOM
-			// grabbedBlobByIdFromDOM.outerHTML = mostRecentFromUndoStack.blobHTML;
-
 			// Call restoreCursor to which function we pass the grabbed DOM element as div
 			restoreCursorFromPerformUndoEventFormat(mostRecentFromUndoStack, grabbedBlobByIdFromDOM, newlyCreatedTotalTextNode);
 		}
 
 	// Restore the cursor position
 	function restoreCursorFromPerformUndoEventFormat(mostRecentItemfromStack, grabbedBlobByIdFromDOM, newlyCreatedTotalTextNode) {
-			console.log("argument passed to restoreCursorFromPerformUndoEventFormat is :", mostRecentItemfromStack);
+			if (globalDebugModeSet) {
+				console.log("argument passed to restoreCursorFromPerformUndoEventFormat is :", mostRecentItemfromStack);
+			}
+
 			const myDivNumberFromUndoStack = mostRecentItemfromStack.id;
 			const cursorState = mostRecentItemfromStack.cursor;
+			if (globalDebugModeSet) {
+				console.log("cursorState is from restoreCursorFromPerformUndoEventFormat is:", cursorState);
+				console.log('myDivNumberFromUndoStack from restoreCursorFromPerformUndoEventFormat is:', myDivNumberFromUndoStack);	
+				console.log('grabbedBlobByIdFromDOM.childNodes[mostRecentItemfromStack.cursor.middleNewNodes - 1] from restoreCursor is: ', grabbedBlobByIdFromDOM.childNodes[mostRecentItemfromStack.cursor.middleNewNodes - 1]);
+				console.log(
+					'Node:', grabbedBlobByIdFromDOM.childNodes[mostRecentItemfromStack.cursor.middleNewNodes - 1],
+					'Type:', grabbedBlobByIdFromDOM.childNodes[mostRecentItemfromStack.cursor.middleNewNodes - 1]?.nodeType,
+					'Length:', grabbedBlobByIdFromDOM.childNodes[mostRecentItemfromStack.cursor.middleNewNodes - 1]?.length
+				); 
+			}
 
-			console.log("cursorState is from restoreCursorFromPerformUndoEventFormat is:", cursorState);
-			console.log('myDivNumberFromUndoStack from restoreCursorFromPerformUndoEventFormat is:', myDivNumberFromUndoStack);
-
-			// const theGrabbedSplurgeFromDOM = document.getElementById('splurge');
-			// const children = theGrabbedSplurgeFromDOM.children;
-			// console.log('theGrabbedSplurgeFromDOM from restoreCursor is:', theGrabbedSplurgeFromDOM);
-
-			// const selectedChildFromDOM = children[myDivNumberFromUndoStack];
-			// console.log('selectedChildFromDOM is:', selectedChildFromDOM);
-			
-			//const theGrabbedBlobFromDOM = document.getElementById(myDivNumberFromUndoStack);
-			console.log('grabbedBlobByIdFromDOM.childNodes[mostRecentItemfromStack.cursor.middleNewNodes - 1] from restoreCursor is: ', grabbedBlobByIdFromDOM.childNodes[mostRecentItemfromStack.cursor.middleNewNodes - 1]);
-
-			// const selectedChildFromDOM = children[myDivNumberFromUndoStack];
-			// console.log('selectedChildFromDOM is:', selectedChildFromDOM);
-			// Set the start and end of the range to the desired offset
-
-			console.log(
-				'Node:', grabbedBlobByIdFromDOM.childNodes[mostRecentItemfromStack.cursor.middleNewNodes - 1],
-				'Type:', grabbedBlobByIdFromDOM.childNodes[mostRecentItemfromStack.cursor.middleNewNodes - 1]?.nodeType,
-				'Length:', grabbedBlobByIdFromDOM.childNodes[mostRecentItemfromStack.cursor.middleNewNodes - 1]?.length
-			); 
-			
 			// Clear any existing selection and apply the new range
 			// Create a new range object
 			requestAnimationFrame(() => {
@@ -759,49 +799,41 @@
 				const restoreCursorUndoRange = document.createRange();
 				restoreCursorUndoRange.setStart(newlyCreatedTotalTextNode, mostRecentItemfromStack.cursor.startOffset);
 				restoreCursorUndoRange.setEnd(newlyCreatedTotalTextNode, mostRecentItemfromStack.cursor.endOffSet);
-				console.log('startOffset and EndOffset to range :', mostRecentItemfromStack.cursor.startOffset, mostRecentItemfromStack.cursor.endOffSet);
-				console.log('startOffset and EndOffset of range :', restoreCursorUndoRange.startOffset, restoreCursorUndoRange.endOffset);
-				console.log('range from restoreCursorFromPerformUndoEventFormat is :', restoreCursorUndoRange);
+				if (globalDebugModeSet) {
+					console.log('startOffset and EndOffset to range :', mostRecentItemfromStack.cursor.startOffset, mostRecentItemfromStack.cursor.endOffSet);
+					console.log('startOffset and EndOffset of range :', restoreCursorUndoRange.startOffset, restoreCursorUndoRange.endOffset);
+					console.log('range from restoreCursorFromPerformUndoEventFormat is :', restoreCursorUndoRange);	
+				}
 				
 				const mySelection = window.getSelection();
 				mySelection.removeAllRanges();
 				mySelection.addRange(restoreCursorUndoRange);
 			});
 
-			console.log('grabbedBlobByIdFromDOM is connected? ', grabbedBlobByIdFromDOM.isConnected);
-			console.log('newlyCreatedTotalTextNode is connected? ', newlyCreatedTotalTextNode.isConnected);
-			
-			console.log('splurgeContainer.children[mostRecentItemfromStack.id].childNodes from restoreCursorUndoRange is ', splurgeContainer.children[mostRecentItemfromStack.id].childNodes);	
-			console.log('newlyCreatedTotalTextNode is: ', newlyCreatedTotalTextNode);
-			
-			
-			//console.log('mySelection from restoreCursor is :', mySelection);
-		    //for (let i =0; i < cursorState.length; i++) {}
-
-			// Was changed to the following to avoid a console.log error upon mix and matching the undo button with manual unbold, etc. 
-
-			//range.setStartBefore(selectedChildFromDOM);
-			//range.setEndAfter(selectedChildFromDOM);		
+			if (globalDebugModeSet) {
+				console.log('grabbedBlobByIdFromDOM is connected? ', grabbedBlobByIdFromDOM.isConnected);
+				console.log('newlyCreatedTotalTextNode is connected? ', newlyCreatedTotalTextNode.isConnected);
+				console.log('splurgeContainer.children[mostRecentItemfromStack.id].childNodes from restoreCursorUndoRange is ', splurgeContainer.children[mostRecentItemfromStack.id].childNodes);	
+				console.log('newlyCreatedTotalTextNode is: ', newlyCreatedTotalTextNode);			
+			}
 	}
 
 	function performUndoEventTextChange (mostRecentItemFromStack, grabbedBlobByIdFromDOM) {
-			//if (!undoStack[0]) { 
-			//	return; 
-			//};
-			
-			// let grabbedInnerDivByIdFromDOM = document.getElementById(undoStack[undoStack.length - 1].id);
-			console.log("BOOGLIES!!!!!!");
-			console.log('from DOM performUndoEventTextChange grabbedBlobByIdFromDOM :', grabbedBlobByIdFromDOM);
-			console.log('From performUndoEventTextChange mostRecentItemFromStack :', mostRecentItemFromStack);
+			if (globalDebugModeSet) {
+				console.log("BOOGLIES!!!!!!");
+				console.log('from DOM performUndoEventTextChange grabbedBlobByIdFromDOM :', grabbedBlobByIdFromDOM);
+				console.log('From performUndoEventTextChange mostRecentItemFromStack :', mostRecentItemFromStack);
+	
+				console.log('undostack from start of performUndoEventTextChange', undoStack);
+				console.log('document.getElementById[mostRecentItemFromStack.id] from performUndoEventTextChange BEFORE innerHTML operations', document.getElementById(mostRecentItemFromStack.id));	
+			}
 
-			console.log('undostack from start of performUndoEventTextChange', undoStack);
-			console.log('document.getElementById[mostRecentItemFromStack.id] from performUndoEventTextChange BEFORE innerHTML operations', document.getElementById(mostRecentItemFromStack.id));
-			
 			grabbedBlobByIdFromDOM.innerHTML = mostRecentItemFromStack.blobHTML;
-			//grabbedBlobByIdFromDOM.focus();
-			// if (undoStack.length > 0){
-				//}
-			console.log('document.getElementById(mostRecentItemFromStack.id).childNodes from performUndoEventTextChange AFTER innerHTML operations', document.getElementById(mostRecentItemFromStack.id).childNodes);
+
+			if (globalDebugModeSet) {
+				console.log('document.getElementById(mostRecentItemFromStack.id).childNodes from performUndoEventTextChange AFTER innerHTML operations', document.getElementById(mostRecentItemFromStack.id).childNodes);
+				}
+
 
 			requestAnimationFrame(() => {
 				grabbedBlobByIdFromDOM.focus();
@@ -816,9 +848,9 @@
 				const familyOfNodes = document.getElementById(mostRecentItemFromStack.id).childNodes;
 				let familyOfNodesLength = familyOfNodes.length;
 				let currentTotalStringLength = 0; 
-
-				console.log('familyOfNodes is ', familyOfNodes, 'familyOfNodesLength ', familyOfNodesLength, 'putCursorHere ', putCursorHere);
-				
+				if (globalDebugModeSet) {
+					console.log('familyOfNodes is ', familyOfNodes, 'familyOfNodesLength ', familyOfNodesLength, 'putCursorHere ', putCursorHere);
+				}
 				
 				let index = -1;
 				for (let k = 0 ; (k < familyOfNodesLength) && (currentTotalStringLength <= putCursorHere) ;  k++) {
@@ -855,34 +887,57 @@
 							console.log('Weird node type not recognised in performUndoEventTextChange!');
 					}
 				}
-				console.log('set startOffset and EndOffset to range within performUndoEventTextChange: ', remainder, remainder);
-				console.log('startOffset and EndOffset of range :', anotherRestoreCursorUndoRange.startOffset, anotherRestoreCursorUndoRange.endOffset);
-				console.log('range from restoreCursorFromPerformUndoEventFormat is :', anotherRestoreCursorUndoRange);
+				if (globalDebugModeSet) {
+					console.log('set startOffset and EndOffset to range within performUndoEventTextChange: ', remainder, remainder);
+					console.log('startOffset and EndOffset of range :', anotherRestoreCursorUndoRange.startOffset, anotherRestoreCursorUndoRange.endOffset);
+					console.log('range from restoreCursorFromPerformUndoEventFormat is :', anotherRestoreCursorUndoRange);	
+				}
+		
 				
 				const mySelection = window.getSelection();
 				mySelection.removeAllRanges();
 				mySelection.addRange(anotherRestoreCursorUndoRange);	
 			});
-			console.log('globalStoredDivIdOfBlob from performUndoEventTextChange is ', globalStoredDivIdOfBlob);
+			if (globalDebugModeSet) {
+				console.log('globalStoredDivIdOfBlob from performUndoEventTextChange is ', globalStoredDivIdOfBlob);				
+			}
 		}
 
-		function scrubTheBlob () {
-			// console.log('globalClickBlobId is:', globalClickBlobId);
-			let theGrabbedSplurge = document.getElementById('splurge');
-			// console.log('theGrabbedSplurge is:', theGrabbedSplurge);
-			let theGrabbedBlobFromDOM = theGrabbedSplurge.children[globalClickBlobId];
-			// console.log('the grabbed child is:', theGrabbedBlobFromDOM);
-			let theInnerHTML = theGrabbedBlobFromDOM.innerHTML;
-			// console.log('theHTML prior is:', theInnerHTML);
+		function scrubTheBlob (event) {
+			console.log('event from scrubTheBlob is ', event);
+			// globalStoredDivIdOfBlob is comming from processMouseClick()
+			console.log('globalStoredDivIdOfBlob from scrubTheBlob is ', globalStoredDivIdOfBlob);
 			
-			theInnerHTML = theInnerHTML.replace(/<(\/?(?:br|strong|em|u)\b)>/gi, '');
-			theGrabbedBlobFromDOM.innerHTML = theInnerHTML;
+			//const theGrabbedBlobFromDOM = splurgeContainer.children[anotherLocalInputDivIdOfBlob];
+			const theGrabbedBlobFromDOM = splurgeContainer.children[globalClickBlobId];
+
+			console.log('the grabbed child from scrubTheBlob is:', theGrabbedBlobFromDOM);
+			const thePriorInnerHTML = theGrabbedBlobFromDOM.innerHTML;
+			// console.log('theHTML prior is:', theInnerHTML);
+			const thePriorTextContent = theGrabbedBlobFromDOM.textContent;
+			
+			if (false) {
+				undoStack.push({
+					id: theGrabbedBlobFromDOM.id,
+					blobHTML: theInnerHTML,
+					textContent: theTextContent
+				});
+			}
 			
 			undoStack.push({
 				id: theGrabbedBlobFromDOM.id,
-				blobHTML: globalLastGrabbedBlobFromDOM.innerHTML
+				blobHTML: thePriorInnerHTML,
+				textContent: thePriorTextContent
 			});
-			console.log('undoStack from scrubTheBlob', undoStack);
+
+			theInnerHTML = thePriorInnerHTML.replace(/<(\/?(?:br|strong|em|u)\b)>/gi, '');
+			theGrabbedBlobFromDOM.innerHTML = theInnerHTML;
+			// Set the following to be utilized in decision making by processInput()
+			theLastButtonPress.wasA = 'scrubber';
+
+			console.log('undoStack from scrubTheBlob', undoStack);		
+			if (globalDebugModeSet) {
+			}
 		}
 
 		// The following function was added late in the day, for revision 2.0.0
