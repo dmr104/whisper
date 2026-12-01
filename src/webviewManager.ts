@@ -535,7 +535,7 @@ export class WebviewManager implements vscode.Disposable {
 
     }
 
-    public broadcastToOtherWebviews(id: string, segmentHTML: string, webviewPanel: vscode.WebviewPanel){
+    public broadcastToOtherWebviews(id: string, segmentHTML: string, mutationToReceivingUndoStack: string | undefined = undefined, objectToAddOptionallyToUndoStack: object | undefined = undefined, webviewPanel: vscode.WebviewPanel){
 
         const foundKey = this.findKeyByWebviewPanelFromDocumentWebviews(webviewPanel, this.documentWebviews);
         const foundViewTypeId = this.findIdByWebviewPanelFromDocumentWebviews(webviewPanel, this.documentWebviews);
@@ -549,7 +549,11 @@ export class WebviewManager implements vscode.Disposable {
             for (const panel of grapes) {
                 if (panel[0] !== foundViewTypeId){
                     // Here we are sending the broadcast to be received by all webviews except the sender
-                    panel[1].webview.postMessage({ receivedBroadcast: 'broadcastReceivedByWebviews', segmentId: id, segmentHTML: segmentHTML });
+                    if (mutationToReceivingUndoStack && objectToAddOptionallyToUndoStack){
+                        panel[1].webview.postMessage({ receivedBroadcast: 'broadcastBlobReceivedByWebviews', segmentId: id, segmentHTML: segmentHTML, mutationToReceivingUndoStack: mutationToReceivingUndoStack, objectToAddOptionallyToUndoStack: objectToAddOptionallyToUndoStack });
+                    } else {
+                         panel[1].webview.postMessage({ receivedBroadcast: 'broadcastKeyPressReceivedByWebviews', segmentId: id, segmentHTML: segmentHTML });
+                    }
                 }
             }
         } else {

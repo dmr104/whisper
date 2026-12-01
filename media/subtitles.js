@@ -26,7 +26,7 @@
 	let globalLastGrabbedBlobFromDOM = { id: null, innerHTML: "", textContent: "" };
 	
 	// the following flag is used to control the logic of the change style button press
-	let changedView=false;
+	let changedView = false;
 	
 	let splurgeContainer;
 
@@ -71,8 +71,10 @@
 		window.addEventListener ('message', event => { 
 			const message = event.data;
 			if (message.segment){
-				//console.log('myText to addSegmentToSplurge from message.segment is :', message.segment);
-				//console.log('id to addSegmentToSplurge from message.segment is :', message.id);
+				if (globalDebugModeSet) {
+					console.log('myText to addSegmentToSplurge from addEventListener is :', message.segment);
+					console.log('id to addSegmentToSplurge from addEventListener is :', message.id);
+				}
 				addSegmentToSplurge(message.segment, message.id	);
 			}
 		}, true);
@@ -80,30 +82,31 @@
 		window.addEventListener ('message', event => { 
 			const message = event.data;
 			if (message.segmentFromJson){
-				//console.log('myText to addSegmentToSplurge from message.segmentFromJson is :', message.segmentFromJson);
-				//console.log('id to addSegmentToSplurge from message.segmentFromJson is :', message.id);
+				if (globalDebugModeSet) {
+					console.log('myText to addSegmentToSplurge from message.segmentFromJson is :', message.segmentFromJson);
+					console.log('id to addSegmentToSplurge from message.segmentFromJson is :', message.id);
+				}
 				addSegmentToSplurge(message.segmentFromJson, message.id);
 			}
 		}, true);		
 	
 		window.addEventListener ('message', event => { 
 			const message = event.data;
+			// if (message.getDataFromDOM === 'grabWholeSplurgeFromWebview'){
+			// 	const currentSplurgeElement = document.getElementById('splurge');
+			// 	if (currentSplurgeElement) {
+			// 		// Posting from webview to extension after having received the trigger from the extension
+			// 			vscode.postMessage({ type: 'gotWholeSplurgeFromDOM', data: currentSplurgeElement.innerHTML});
+			// 		} else {
+			// 			console.log('Splurge element not found at the time of event.');
+			// 	}
+			// }
+			// The following is necessary so that when a webview is closed we don't receive instructions or data from the 
+			// export to all file formats command.   
 			if (message.getDataFromDOM === 'grabWholeSplurgeFromWebview'){
 				const currentSplurgeElement = document.getElementById('splurge');
 				if (currentSplurgeElement) {
-					// Posting from webview to extension after having received the trigger from the extension
 						vscode.postMessage({ type: 'gotWholeSplurgeFromDOM', data: currentSplurgeElement.innerHTML});
-					} else {
-						console.log('Splurge element not found at the time of event.');
-				}
-			}
-			// The following replication is necessary so that when a webview is closed we don't receive instructions or 
-			// data from the export to all file formats command.  We require two data splurges for two separate chain of 
-			// instructions
-			if (message.getDataFromDOM === 'anotherGrabWholeSplurgeFromWebview'){
-				const currentSplurgeElement = document.getElementById('splurge');
-				if (currentSplurgeElement) {
-						vscode.postMessage({ type: 'anotherGotWholeSplurgeFromDOM', data: currentSplurgeElement.innerHTML});
 					} else {
 						console.log('Splurge element not found at the time of event.');
 				}
@@ -128,13 +131,38 @@
 		// The following is for receipt to the broadcast done to the webviews
 		window.addEventListener('message', event => {
 			const message = event.data;
-			// console.log('FROM EVENTLISTENER for broadcast done to webview event.data: ', message);
-			if (message.receivedBroadcast === 'broadcastReceivedByWebviews'){
-				let splurgified = document.getElementById(message.segmentId);
-				if (splurgified) {
+			switch (message.receivedBroadcast) {
+				case 'broadcastBlobReceivedByWebviews':
+					console.log('FROM EVENTLISTENER for blob broadcast done to webview event.data: ', message);
+					let blobified1 = document.getElementById(message.segmentId);
 					// populate the segment from the extension to the webview
-					splurgified.innerHTML = message.segmentHTML;
-				}
+					blobified1.innerHTML = message.segmentHTML;
+					switch (message.mutationToReceivingUndoStack) {
+						case 'addObjectToUndoStack':
+							undoStack.push(message.objectToAddOptionallyToUndoStack);
+							break;
+						case 'removeObjectFromUndoStack':
+							const homeObj = undoStack[undoStack.length - 1];
+							const receivedObj = message.objectToAddOptionallyToUndoStack;
+							console.log("BOOGLIES!!!", 'receivedObj is :', receivedObj, 'and homeObj is :', homeObj);
+							if ('cursor' in receivedObj){
+								console.log("its a matching formatted object from 'removeObjectFromUndoStack'");
+								undoStack.pop();
+							} else { // The key as cursor was not found
+								console.log("its a matching textchange object from 'removeObjectFromUndoStack'");
+								undoStack.pop();
+							}
+							break;
+						}
+				case 'broadcastKeyPressReceivedByWebviews':
+					console.log('FROM EVENTLISTENER for keyPress broadcast done to webview event.data: ', message);
+					let blobified2 = document.getElementById(message.segmentId);
+					// populate the segment from the extension to the webview
+					blobified2.innerHTML = message.segmentHTML;
+					break;
+				default:
+					console.log("There was no recognised value of message.receivedBroadcast by the EventListener");
+					break;
 			}
 		}, true);
 
@@ -173,24 +201,30 @@
 		});
 	}
 
-	function updateToExtUponFormattingChange (myBlobObj, liveBlobDOMElement) {			
-		// The following is to process the unmodified myBlobObj AND the modified liveBlobDOMElement
-		// in order to update the extension from the webView each time a formatting occurs 
-		// (bold, italics, underline).
+	function updateToExtUponSignificantChangeToBlob (mutationToReceivingUndoStack, objectToAddOptionallyToUndoStack, dynamicallyGrabbedBlobFromDOM) {			
+		// The following is in order to update the extension from the webView each time a formatting occurs 
+		// (bold, italics, underline), and the preceeding state of each time a significant text alteration 
+		// to the grabbed blob occurs.  The preceeding state is passed within the objectToAddOptionallyToUndoStack
+		// parameter, and the most updated blob id is passed within the paramter as dynamicallyGrabbedBlobFromDOM.
+		if (mutationToReceivingUndoStack !== 'addObjectToUndoStack' || mutationToReceivingUndoStack !== 'removeObjectFromUndoStack') {
+			console.log("Argument error from updateToExtUponSignificantChangeToBlob");
+		}
 
+		console.log('dynamicallyGrabbedBlobFromDOM from updateToExtUponSignificantChangeToBlob is :', dynamicallyGrabbedBlobFromDOM);
 		// We pass two fields of information from the webview to the extension.
-		if (myBlobObj.id) {
+		if (dynamicallyGrabbedBlobFromDOM.id) {
 				vscode.postMessage({ 
-				type: 'updateText',
-				id: liveBlobDOMElement.id,
-				segmentHTML: liveBlobDOMElement.innerHTML 
+				type: 'updateBlob',
+				id: dynamicallyGrabbedBlobFromDOM.id,
+				segmentHTML: dynamicallyGrabbedBlobFromDOM.innerHTML,
+				mutationToReceivingUndoStack: mutationToReceivingUndoStack,
+				objectToAddOptionallyToUndoStack: objectToAddOptionallyToUndoStack
 			});
 			vscode.postMessage({
 				type: 'sendToWebviewView',
-				segmentHTML: liveBlobDOMElement.innerHTML
+				segmentHTML: dynamicallyGrabbedBlobFromDOM.innerHTML
 			});
 		}
-
 	}
 
 	function applyFormat(type) {
@@ -258,6 +292,7 @@
 		if (ranges[i].commonAncestorContainer.parentElement.childNodes[index].nodeName === 'EM') {theLastButtonPress.wasA = 'format'; return;}
 
 		if (ranges[i].commonAncestorContainer.parentNode.childNodes[index].nodeType === Node.TEXT_NODE) {
+			const dynamicallyGrabbedBlob = ranges[i].commonAncestorContainer.parentNode;
 			const dynamicallyGrabbedBlobID = ranges[i].commonAncestorContainer.parentNode.id;
 			const dynamicallyGrabbedBlobHTML = ranges[i].commonAncestorContainer.parentNode.innerHTML;
 
@@ -333,10 +368,12 @@
 			globalLastGrabbedBlobFromDOM.id = ranges[i].commonAncestorContainer.parentNode.childNodes[dynamicallyGrabbedBlobID].id;
 			globalLastGrabbedBlobFromDOM.innerHTML = ranges[i].commonAncestorContainer.parentNode.childNodes[dynamicallyGrabbedBlobID].innerHTML;
 			globalLastGrabbedBlobFromDOM.textContent = ranges[i].commonAncestorContainer.parentNode.childNodes[dynamicallyGrabbedBlobID].textContent;
-			 
+
+
 			// Make sure that the update to the DOM is transmitted from webview to extension ever time we 
 			// invoke this command.
-			updateToExtUponFormattingChange(myObjectToPushToUndoStack, dynamicallyGrabbedBlobID);
+			updateToExtUponSignificantChangeToBlob('addObjectToUndoStack', myObjectToPushToUndoStack, dynamicallyGrabbedBlob);
+			console.log('undoStack from applyFormat is :', undoStack); 
 		}		
 	}
 
@@ -389,7 +426,7 @@
 		}
 
 		// globalClickBlobId is global, as is globalLastGrabbedBlobFromDOM which being a string is passed by value.
-		// We can use this fact to reconstruct an HTMLELement in the function updatetoExtUponFormattingChange.
+		// We can use this fact to reconstruct an HTMLELement in the function updatetoExtUponSignificantChangeToBlob.
 
 		// This is needed within scrubTheBlob()
 		globalClickBlobId = target.id;
@@ -399,7 +436,7 @@
 		let localGrabbedBlobFromDom = document.getElementById(event.target.id);
 		
 		// The globalLastGrabbedBlobFromDOM global varible is used to commmunicate information to the function as 
-		// updateToExtUponFormattingChange and scrubTheBlob()
+		// updateToExtUponSignificantChangeToBlob and scrubTheBlob()
 		if (localGrabbedBlobFromDom.className === "segment") {
 			globalLastGrabbedBlobFromDOM.id = localGrabbedBlobFromDom.id;
 			globalLastGrabbedBlobFromDOM.textContent = localGrabbedBlobFromDom.textContent;	
@@ -411,7 +448,6 @@
 		processInput = function (event) {
 			
 			const localInputDivIdOfBlob = event.target.id;
-			const eventTargetInnerHTML = event.target.innerHTML;
 
 			let myLocalGrabbedBlobFromDom = document.getElementById(localInputDivIdOfBlob);
 
@@ -431,46 +467,109 @@
 			// globalLastGrabbedBlobFromDOM will always track the segment location which has been clicked within --- 
 			// see `processMouseClick()`.
 
-			// The following occurs if the first text change occurs upon a virgin undoStack.  
-			if (undoStack.length === 0 && theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === true) {
-				let useThisButtonCase = null;	
-				
-				for (let m = 0; m < event.target.childNodes.length; m++) {
-					if (undoStack.length === 0 && event.target.childNodes[m].nodeType === Node.ELEMENT_NODE && event.target.childNodes[m].nodeName === 'BR') {
+			// The following occurs if the first text change occurs upon a virgin undoStack.  This is a special case when
+			// undoStack.length === 0, because hereby we have either never clicked upon an element with the mouse before when
+			// theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === true, or we have rewound the undoStack 
+			// sufficiently by pressing the undo button until theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === false,
+			// or we have rewound the undoStack further beyond this point until theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === true, again.
+			if (undoStack.length === 0){
+				if (theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === true) {
+
+					let useThisButtonCase;	
+					
+					// We are checking here for one of more keyboard inputted '\n' characters upon a virgin undoStack 
+					for (let m = 0; m < event.target.childNodes.length; m++) {
+							if (undoStack.length === 0 && event.target.childNodes[m].nodeType === Node.ELEMENT_NODE && event.target.childNodes[m].nodeName === 'BR') {
+							// undoStack.length will no longer 0 after this subsequent undoStack.push()
 							undoStack.push({
 								id: globalLastGrabbedBlobFromDOM.id,
 								blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
 								textContent: globalLastGrabbedBlobFromDOM.textContent
 							});	
-							// This is to prevent the default from firing in the switch statement later within processInput 
-							useThisButtonCase = 'specialCase';  
+		
+							// This is to prevent the default from firing in the switch statement later within processInput.
+							// We create the scenario as 'specialCase' because to have set to 'keyboardInput' would be a hack 
+							// because it our scenario the very first character input within the very first div entered could be a
+							// '\n', which we are covering as an edge case  
+							useThisButtonCase = 'specialCase';
+		
+							// broadcast to all other upon webviews this change done to the undoStack
+							updateToExtUponSignificantChangeToBlob('addObjectToUndoStack', {
+								id: globalLastGrabbedBlobFromDOM.id,
+								blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+								textContent: globalLastGrabbedBlobFromDOM.textContent
+								}, myLocalGrabbedBlobFromDom);
+		
 							break;
 						}
 					}
+					// The intent here is that if the enter has not hit return within the blob when undoStack.length === 0, then 
+					// we still need to put the original of the blob onto the undoStack as its first element
+					if (!useThisButtonCase) { // There were no manually entered '\n' characters in the blob
+						undoStack.push({
+							id: globalLastGrabbedBlobFromDOM.id,
+							blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+							textContent: globalLastGrabbedBlobFromDOM.textContent
+						});	
+						useThisButtonCase = 'specialCase';
+		
+						// broadcast to all other open webviews this change done to the undoStack
+						updateToExtUponSignificantChangeToBlob('addObjectToUndoStack', {
+							id: globalLastGrabbedBlobFromDOM.id,
+							blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+							textContent: globalLastGrabbedBlobFromDOM.textContent
+							}, myLocalGrabbedBlobFromDom);
+					}
+		
+					// Execution always continues here irregardless of whether in innerBlock was escaped from, or ran to completion.
+		
+					// We will need `theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement` to determine what happened last time 
+					// when undoing text within processOnUndoButton(). If so (i.e. if the user has done this), then this is a re-occurence.  
+					// The default value applied at the start of this file indicates what happens when the webview is freshly loaded, 
+					// i.e. when the direction as `theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = true`, which we reset now.
+					theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = true;
+					if (useThisButtonCase) { 
+						theLastButtonPress.wasA =  useThisButtonCase; 
+					} else {
+						theLastButtonPress.wasA = 'keyboardInput';	
+					}
+					// Now update the global variable as globalStoredDivIdOfBlob in order to perform this test the next time
+					globalStoredDivIdOfBlob = localInputDivIdOfBlob;
+		
+					console.log('undoStack from processInput special case is :', undoStack);
+					return;
 
-				// Execution always continues here irregardless of whether in innerBlock was escaped from, or ran to completion.
+				} else { // theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === false
+					
+					// The following occurs upon the scenario whereby the undoStack is empty and the previous event had been the Undo Button press
+					console.log("this is the business when undoStack.length is :", undoStack.length,  "theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement :", theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement);
 
-				// We will need `theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement` to determine what happened last time 
-				// when undoing text within processOnUndoButton(). If so (i.e. if the user has done this), then this is a re-occurence.  
-				// The default value applied at the start of this file indicates what happens when the webview is freshly loaded, 
-				// i.e. when the direction as `theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = true`, which we reset now.
-				theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = true;
-				if (useThisButtonCase) { 
-					theLastButtonPress.wasA =  useThisButtonCase; 
-				} else {
-					theLastButtonPress.wasA = 'keyboardInput';	
+					// Make sure that we record the state prior that this keyboard input on to our undoStack
+					undoStack.push({
+							id: globalLastGrabbedBlobFromDOM.id,
+							blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+							textContent: globalLastGrabbedBlobFromDOM.textContent
+						});	
+
+					// Now broadcast to all other open webviews this change done to the undoStack
+					updateToExtUponSignificantChangeToBlob('addObjectToUndoStack', {
+						id: globalLastGrabbedBlobFromDOM.id,
+						blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+						textContent: globalLastGrabbedBlobFromDOM.textContent
+						}, myLocalGrabbedBlobFromDom);
+					
+					// Reverse the direction of the arrow as 'theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement' 
+					// which was set by processOnUndoButton()
+					theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = true;
+
+					// Correctly claim the last thing pressed was a keyboardInput
+					theLastButtonPress.wasA = 'keyboardInput';
+
+					// Now update the global variable as globalStoredDivIdOfBlob in order to perform this test the next time
+					globalStoredDivIdOfBlob = localInputDivIdOfBlob;
+					return;
 				}
-				return;
-			} 
-				
-			// The following occurs upon the scenario whereby the undoStack is empty and the previous event had been the Undo Button press
-			if (undoStack.length === 0 && theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === false) {
-				// Reverse the direction of the arrow as `theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement` but 
-				// don't change what has already been kept on the stack at undoStack[0] by processOnUndoButton()
-				theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = true;
-				theLastButtonPress.wasA = 'keyboardInput';
-				return;
-			} 
+			}
 			
 			// Otherwise/else undoStack is not empty, i.e. undoStack.length is 1 or greater.
 			// Condition upon whether the user has selected a new segment after inputting as many keys as she likes into the old one
@@ -484,7 +583,7 @@
 						textContent: globalLastGrabbedBlobFromDOM.textContent
 						});
 						theLastButtonPress.wasA = 'keyboardInput';
-				}
+					}
 			} else {
 				// No match, i.e. we have moved to another box, or erstwhile in the previous postive case, we have continued typing 
 				// in towards the same box after a format button.  NOTE THAT THE FIRST TIME THROUGH THIS CONDITION FIRES BECAUSE THE 
@@ -524,6 +623,11 @@
 					
 					case 'specialCase':
 						console.log("Special case");
+						undoStack.push({
+							id: globalLastGrabbedBlobFromDOM.id,
+							blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+							textContent: globalLastGrabbedBlobFromDOM.textContent
+							});
 						theLastButtonPress.wasA = 'keyboardInput';
 						break;
 
@@ -537,10 +641,20 @@
 						theLastButtonPress.wasA = 'keyboardInput';
 						break;
 				}
-			}	
+				console.log("we are firing our new addition to undostack via updateToExtUponSignificantChangeToBlob");
+				updateToExtUponSignificantChangeToBlob('addObjectToUndoStack', {
+								id: globalLastGrabbedBlobFromDOM.id,
+								blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+								textContent: globalLastGrabbedBlobFromDOM.textContent
+								}, myLocalGrabbedBlobFromDom);
+			}
+				
+
+			console.log('undoStack from end of processInput is :', undoStack);
 			// Now update the global variable as globalStoredDivIdOfBlob in order to perform this test the next time
 			globalStoredDivIdOfBlob = localInputDivIdOfBlob;
 			theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = true;
+			
 		};
 
 	function addSegmentToSplurge(mytext, id) {
@@ -549,7 +663,7 @@
 		segment.className = 'segment';
 		segment.id = id;
 		segment.innerHTML = mytext;
-		console.log("ADDING SEGMENT TO SPLURGE :", segment);
+		//console.log("ADDING SEGMENT TO SPLURGE :", segment);
 		splurgeContainer.appendChild(segment);
 	}
 	
@@ -580,31 +694,16 @@
 	}
 
 	function processOnUndoButton () {
-		// As we, in this function, are traversing down the stack in a reverse direction (i.e. towards 0), our logic goes: 
-		// examine ... undoStack[2], undoStack[1], undoStack[0]
-		if (undoStack.length >= 1) {
-			// More than one item upon undoStack
-			theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = false; 
-		}
-
-		// If `theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === false` 
-		// then the undoStack has been used before and nevertheless is now empty. The following occurs if the user has clicked undo 
-		// button so many times that the undoStack is empty and then continues to type within the same blob div, i.e. when a 
-		// performUndoEventFormat() occurs upon an empty undoStack. But it won't occur upon the increment-the-stack direction
-		if (undoStack.length === 0 && theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === false) {
-			theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === true;
-		}
-
-		// If we run out of object members on the stack, then the pop() from the stack will return undefined.
 		let mostRecentFromStack;
 		let grabbedBlobByIdFromDOM;
-		if (undoStack.length >= 0) {			
+		// As we, in this function, are traversing down the stack in a reverse direction (i.e. towards 0), our logic goes: 
+		// examine ... undoStack[2], undoStack[1], undoStack[0]
+		if (undoStack.length >= 1) { 
+			// undoStack.length === 1, corresponds to a final position of undoStack[0], and
+			// undoStack.length === 2, corresponds to a final position of undoStack[1], etc.
+			// So here we have at least one item upon the undoStack
+
 			mostRecentFromStack = undoStack.pop();
-			
-			// Important to return if there was nothing on the undoStack to take off
-			if (!mostRecentFromStack) {
-				return;	
-			}
 
 			grabbedBlobByIdFromDOM = document.getElementById(mostRecentFromStack.id);
 			// Logic is for smooth user experience depending upon where they left off when undo was pressed
@@ -621,11 +720,27 @@
 			// processInput() function will continue to work  		
 			globalLastGrabbedBlobFromDOM.id = grabbedBlobByIdFromDOM.id;
 			globalLastGrabbedBlobFromDOM.textContent = grabbedBlobByIdFromDOM.textContent;	
-			globalLastGrabbedBlobFromDOM.innerHTML = grabbedBlobByIdFromDOM.innerHTML;	
+			globalLastGrabbedBlobFromDOM.innerHTML = grabbedBlobByIdFromDOM.innerHTML;
+			theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = false; 
+
+		} else { // Here, undoStack.length === 0 
+			console.log('Bureaucracy from processOnUndoButton stacklength :', undoStack.length, 'theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement is :', theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement); 
+			// If 'theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === false' 
+			// then the undoStack has been used before and now only has one element on it remaining. 
+			// The following occurs if the user has clicked undo button so many times that the undoStack has been used before 
+			// and now only has one element on it remaining. The intent is to allow the user subsequently to type within the 
+			// same blob div, i.e. when a 
+			// performUndoEventFormat() occurs upon an empty undoStack. But it won't occur upon the increment-the-stack direction
+			if (theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === false) {
+				theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement = true;
+			}
 		}
 
 		// Make sure we update extension from the webview.
-		updateToExtUponFormattingChange(mostRecentFromStack, grabbedBlobByIdFromDOM);
+		if (mostRecentFromStack){
+			updateToExtUponSignificantChangeToBlob('removeObjectFromUndoStack', mostRecentFromStack, grabbedBlobByIdFromDOM);
+		}
+		console.log('undoStack from processOnUndoButton is :', undoStack);
 	}
 
 	function performUndoEventFormat (mostRecentFromUndoStack, grabbedBlobByIdFromDOM) {

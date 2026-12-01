@@ -162,7 +162,10 @@ export function activate(context: vscode.ExtensionContext){
                         }
                         break;
                     case 'updateText':
-                        webviewManager.broadcastToOtherWebviews(message.id, message.segmentHTML, webviewPanel);
+                        webviewManager.broadcastToOtherWebviews(message.id, message.segmentHTML, undefined, undefined, webviewPanel);
+                        break;
+                    case 'updateBlob':
+                        webviewManager.broadcastToOtherWebviews(message.id, message.segmentHTML, message.mutationToReceivingUndoStack, message.objectToAddOptionallyToUndoStack, webviewPanel);
                         break;
                     case 'sendToWebviewView':
                         mySubtitlesWebviewViewProvider.updateExplorer(message.segmentHTML);
@@ -260,7 +263,10 @@ export function activate(context: vscode.ExtensionContext){
                         mySubtitlesPanel.populateWebviewFromJson(mainJsonDataRecord, panelNew);
                         break;
                     case 'updateText':
-                        webviewManager.broadcastToOtherWebviews(message.id, message.segmentHTML, panelNew);
+                        webviewManager.broadcastToOtherWebviews(message.id, message.segmentHTML, undefined, undefined, panelNew);
+                        break;
+                    case 'updateBlob':
+                        webviewManager.broadcastToOtherWebviews(message.id, message.segmentHTML, message.mutationToReceivingUndoStack, message.objectToAddOptionallyToUndoStack, panelNew);
                         break;
                     case 'sendToWebviewView':
                         mySubtitlesWebviewViewProvider.updateExplorer(message.segmentHTML);
@@ -272,7 +278,7 @@ export function activate(context: vscode.ExtensionContext){
             context.subscriptions             
         );
         
-        // Be aware that the DOM has already been setup by the time 'gotWholeSplurgeFromDOM' is received. 
+        // Be aware that the DOM has already been set up by the time 'gotWholeSplurgeFromDOM' is received. 
         // We must deal with panelFrom
          
         panelFrom.webview.onDidReceiveMessage(
@@ -380,7 +386,7 @@ export function activate(context: vscode.ExtensionContext){
             // We need to set an eventListener as onDidReceiveMessage upon the webview.
             webViewPanel.webview.onDidReceiveMessage( message => {
                 switch (message.type) {
-                    case 'anotherGotWholeSplurgeFromDOM':
+                    case 'gotWholeSplurgeFromDOM':
 
                         //vscode.window.showInformationMessage(`Got event from onDidReceiveMessage`);
                         dynamicSplurge = message.data;
@@ -576,7 +582,7 @@ export function activate(context: vscode.ExtensionContext){
             // extension the splurge data. I have put this after I have set up the listeners within the webview for the reply 
             // received.  Note that we still must have had ((webViewPanel  && mainJsonDataRecord) === true) to 
             // have had arrived here
-            webViewPanel.webview.postMessage({ getDataFromDOM: 'anotherGrabWholeSplurgeFromWebview' });
+            webViewPanel.webview.postMessage({ getDataFromDOM: 'grabWholeSplurgeFromWebview' });
 
         } else {
             vscode.window.showInformationMessage('We require a webview panel to have been already opened before an Export to file');
