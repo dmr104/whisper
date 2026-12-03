@@ -102,7 +102,7 @@ export class WebviewManager implements vscode.Disposable {
     }    
 
     // The following is a map to track the primary WebviewPanel per document for speedy access referencing.
-    // Map < document.uri.toString(), WebviewPanel >  
+    // Map < document.uri.toString(), [uniqueViewTypeId, WebviewPanel] >  
     public primaryWebviewForDocument: Map<string | undefined, [string | undefined, vscode.WebviewPanel | undefined] | undefined> = new Map();
 
     // The following variable keeps a record of which was the lastly focused TextEditor.document
@@ -130,7 +130,7 @@ export class WebviewManager implements vscode.Disposable {
         // If the parameter presentActiveDocumentUriString has been passed the argument "as it says on the tin" then we will 
         // look up the corresponding WebviewPanel within primaryWebviewForDocument and return it within an object 
         // { uniqueViewTypeId: 'dummy', panel: WebviewPanel, newlyCreated: boolean }, by which this returning till this object 
-        // shall also be indicating to registerCommand('createOrShowWebview) that we are doing a webview SHOW, not a CREATE, 
+        // shall also be indicating to registerCommand('createOrShowWebview') that we are doing a webview SHOW, not a CREATE, 
         // because a primary webview already exists for this documentUriString
 
         const existingPanel = this.primaryWebviewForDocument.get(presentActiveDocumentUriString);
@@ -178,7 +178,7 @@ export class WebviewManager implements vscode.Disposable {
 
         // We are particularly interested in onDidChangeViewState because this will allow us to use the key as the variable as 
         // transientActiveDocumentUriString within activeWebviewForDocument mapping.  By doing this we will always have the key as
-        // the variable transientActiveDocumentUriString being of the value as undefined, associated with the value as an array
+        // the variable as transientActiveDocumentUriString being of the value as undefined, associated with the value as an array
         // containing [uniqueViewTypeId, panel] within our mapping as activeWebviewForDocument 
 
         // Recall that transientActiveDocumentUriString is set by an eventListener within the activate function 
@@ -209,7 +209,7 @@ export class WebviewManager implements vscode.Disposable {
                 }
     
                 // This conditional processing is good because if currentActiveDocumentUriString is undefined, presumably because
-                // If transientActiveDocumentUriString was undefined (i.e. a webview is selected to become within 
+                // if transientActiveDocumentUriString was undefined (i.e. a webview is selected to become within 
                 // focus) then the currentActiveDocumentUriString won't change from what it was.
     
                 // The idea of setting currentActiveDocumentUriString outside of the scope of webview.active, within an else clause
@@ -222,7 +222,7 @@ export class WebviewManager implements vscode.Disposable {
         // Handle disposal
         panel.onDidDispose(() => {
                 // Clean up 
-                viewStateDisposable.dispose();
+                //viewStateDisposable.dispose();
 
                 // We have the webview. Need to find the key and the viewTypeId
                 const foundKeyFromThePanel = this.findKeyByWebviewPanelFromDocumentWebviews(panel, this.documentWebviews);
@@ -231,19 +231,18 @@ export class WebviewManager implements vscode.Disposable {
                     // clear documentWebViews
                     this.deleteValueFromSetOfDocumentWebviews(foundKeyFromThePanel, [foundViewTypeIdFromPanel, panel], this.documentWebviews);
                     // clear primaryWebviewForDocument
-                    if (this.primaryWebviewForDocument.has(foundKeyFromThePanel)){
+                    if (this.primaryWebviewForDocument.has(foundKeyFromThePanel)){ // if this panel which is now deleted from the documentWebviews WAS the primaryWebview for this uriKey
                         const value = this.primaryWebviewForDocument.get(foundKeyFromThePanel);
-                        // Check whether the value exists and clear it
+                        // Check whether this value exists
                             if (value) {
-                                // Clear the array contents
-                                value[1] = undefined; // Set the WebviewPanel to undefined
-
-                                // Optionally, you can also clear the string if needed
-                                value[0] = undefined; // Set the string to undefined
-
-                                // Set the entry to undefined      
-                                this.primaryWebviewForDocument.set(foundKeyFromThePanel, undefined);
-                                this.primaryWebviewForDocument.delete(foundKeyFromThePanel);
+                                // If there are no other webviews open corresponding to this foundKeyFromThePanel then myFirstInnerArrayElement is not found
+                                let innerSetItem: Set<[string, vscode.WebviewPanel]> | undefined = this.documentWebviews.get(foundKeyFromThePanel);
+                                let myFirstInnerArrayElement = innerSetItem?.values().next().value;
+                                if (!myFirstInnerArrayElement){ // So delete this uriKey from primaryWebviewForDocument
+                                    this.primaryWebviewForDocument.delete(foundKeyFromThePanel); // This deletes the key-value pair   
+                                } else { // Another webview exists corresponding to this uri key, so set the primaryWebviewforDocument to its first remaining set element 
+                                    this.primaryWebviewForDocument.set(foundKeyFromThePanel, myFirstInnerArrayElement);
+                                }     
                             }                  
                         }
                     }    
@@ -455,11 +454,13 @@ export class WebviewManager implements vscode.Disposable {
         
         // To record the last record of this behaviour in a variable as activeWebviewForDocument is especially useful as it allows us 
         // to fathom which TextEditor was last selected.  This may seem it is a duplication of information which is recorded within 
-        // the variable currentActiveDocumentUriString, but it is not.  It is not because currentActiveDocumentUriString will retain state after 
-        // the focus of the document whose information it records is lost, while transientActiveDocumentUriString will lose its 
-        // state at this point.  Therefore transientActiveDocumentUriString gives us the flexibility to store only the following 
-        // only when a transition of focus occurs from a webview to a TextEditor or from one TextEditor to another one within the 
-        // variable as the mapping as activeWebviewForDocument. Recall that we are currently within the function splitWebview.  
+        // the variable currentActiveDocumentUriString, but it is not.  It is not because currentActiveDocumentUriString will 
+        // retain state after the focus of the document whose information it records is lost, while transientActiveDocumentUriString 
+        // will lose its state at this point. Therefore transientActiveDocumentUriString gives us the flexibility to store only
+        // the following only when a transition of focus occurs from a webview to a TextEditor or from one TextEditor to another 
+        // one within the variable as the mapping as activeWebviewForDocument. Recall that we are currently within the function
+        // splitWebview.
+
         // We DO want to record the webview with the key as undefined into the variable mapping as activeWebviewForDocument
         // if and when the variable as transientActiveDocumentUriString has the meaning as undefined
 
@@ -469,6 +470,8 @@ export class WebviewManager implements vscode.Disposable {
         const viewStateDisposable = panelNew.onDidChangeViewState((e: vscode.WebviewPanelOnDidChangeViewStateEvent) => { 
             const webviewPanel = e.webviewPanel;
             if (webviewPanel.active){
+                const WvType = webviewPanel.viewType;
+                const WvVis = webviewPanel.visible;
                 this.activeWebviewForDocument.set(this.transientActiveDocumentUriString, [uniqueViewTypeId, panelNew]);
             } else {
 
@@ -495,7 +498,7 @@ export class WebviewManager implements vscode.Disposable {
         },
         undefined,
         context.subscriptions
-    );        
+        );        
         
 
         panelNew.onDidDispose(() => {
@@ -508,16 +511,37 @@ export class WebviewManager implements vscode.Disposable {
             if (foundKeyFromThePanel && foundViewTypeIdFromPanel){
                 // clear documentWebViews
                 this.deleteValueFromSetOfDocumentWebviews(foundKeyFromThePanel, [foundViewTypeIdFromPanel, panelNew], this.documentWebviews);
-                // clear activeWebviews
-                if (this.activeWebviewForDocument.has(foundKeyFromThePanel)){
-                    // Clear activeWebviewForDocument
-                    const value = this.activeWebviewForDocument.get(foundKeyFromThePanel);
-                    // Check whether the value exists and clear it
-                    if (value) {
+                // clear primaryWebviewForDocument. Here the primaryWebviewForDocument has been passed on like a batton if the initial webview has been closed, corresponding to the positive evaluation clause. Recall that we are, within this function dealing with webview that got to be birthed as a consequence of a split, be that upon a webview which WAS the primary one at whatever stage, or NOT.
+
+                if (this.primaryWebviewForDocument.has(foundKeyFromThePanel)){ // if this panel which is now deleted from the documentWebviews WAS the primaryWebview for this uriKey
+                const value = this.primaryWebviewForDocument.get(foundKeyFromThePanel);
+                // Check whether this value exists
+                    if (value && value[0] === foundViewTypeIdFromPanel) {
+                        // What was taken away from documentWebViews is the same as the value of primaryWebviewFroDocument corresponding to this uriKey (foundKeyFromThePanel)
+                        // So, let it be that if there are no other webviews open corresponding to this foundKeyFromThePanel then myFirstInnerArrayElement is not found
+                        let innerSetItem: Set<[string, vscode.WebviewPanel]> | undefined = this.documentWebviews.get(foundKeyFromThePanel);
+                        // Is there any grape (myFirstInnerArrayElement) left on the bunch corresponding to this uriKey? If so, pluck it.
+                        let myFirstInnerArrayElement = innerSetItem?.values().next().value;
+                        if (!myFirstInnerArrayElement){ // There was no other remaining grape, so delete this uriKey from primaryWebviewForDocument
+                            this.primaryWebviewForDocument.delete(foundKeyFromThePanel); // This deletes the key-value pair   
+                        } else { // The grape exists, so therefore another webview exists corresponding to this uri key, so set the primaryWebviewforDocument to its first remaining set element 
+                            this.primaryWebviewForDocument.set(foundKeyFromThePanel, myFirstInnerArrayElement);
+                        }     
+                    } else { // Here, the primaryWebviewForDocument has NOT been passed on like a batton and the initially opened webview still retains it. We therefore are dealing with a webview that has oringinated from a split which CANNOT possibly posess this batton.
     
-                        // Set the entry to undefined      
-                        this.activeWebviewForDocument.delete(foundKeyFromThePanel);
+                        // clear activeWebviews
+                        if (this.activeWebviewForDocument.has(foundKeyFromThePanel)){
+                            // Clear activeWebviewForDocument
+                            const value = this.activeWebviewForDocument.get(foundKeyFromThePanel);
+                            // Check whether the value exists and clear it
+                            if (value) {
+            
+                                // Set the entry to undefined      
+                                this.activeWebviewForDocument.delete(foundKeyFromThePanel);
+                            }                  
+                        }
                     }                  
+
                 }
             }   
         });

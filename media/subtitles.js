@@ -66,10 +66,6 @@
 			if (message.command){
 				processButtonClick(message.command);
 			}
-		}, true);
-	
-		window.addEventListener ('message', event => { 
-			const message = event.data;
 			if (message.segment){
 				if (globalDebugModeSet) {
 					console.log('myText to addSegmentToSplurge from addEventListener is :', message.segment);
@@ -77,10 +73,6 @@
 				}
 				addSegmentToSplurge(message.segment, message.id	);
 			}
-		}, true);
-
-		window.addEventListener ('message', event => { 
-			const message = event.data;
 			if (message.segmentFromJson){
 				if (globalDebugModeSet) {
 					console.log('myText to addSegmentToSplurge from message.segmentFromJson is :', message.segmentFromJson);
@@ -88,34 +80,30 @@
 				}
 				addSegmentToSplurge(message.segmentFromJson, message.id);
 			}
-		}, true);		
-	
-		window.addEventListener ('message', event => { 
-			const message = event.data;
-			// if (message.getDataFromDOM === 'grabWholeSplurgeFromWebview'){
-			// 	const currentSplurgeElement = document.getElementById('splurge');
-			// 	if (currentSplurgeElement) {
-			// 		// Posting from webview to extension after having received the trigger from the extension
-			// 			vscode.postMessage({ type: 'gotWholeSplurgeFromDOM', data: currentSplurgeElement.innerHTML});
-			// 		} else {
-			// 			console.log('Splurge element not found at the time of event.');
-			// 	}
-			// }
-			// The following is necessary so that when a webview is closed we don't receive instructions or data from the 
-			// export to all file formats command.   
+			// The following is used by the exportAllFormats command
+			// The following is necessary so that when a webview is closed we don't receive 
+			// instructions or data from the export to all file formats command.   
 			if (message.getDataFromDOM === 'grabWholeSplurgeFromWebview'){
 				const currentSplurgeElement = document.getElementById('splurge');
 				if (currentSplurgeElement) {
 						vscode.postMessage({ type: 'gotWholeSplurgeFromDOM', data: currentSplurgeElement.innerHTML});
 					} else {
-						console.log('Splurge element not found at the time of event.');
+						console.log('Splurge element not found at the time of event, having received message.getDataFromDOM === "grabWholeSplurgeFromWebview" from the extension backend.');
 				}
 			}
-		}, true);
-
-		window.addEventListener('message', event => {
+			// The following is used by the slitWebview command.  
+			// It is necessary because 'gotWholeSplurgeFromDOM', which we send to the extension, 
+			// does not contain the undoStack.  'anotherGottenWholeSplurgeFromDOM' will do.
 			// We are now in the process of broadcasting from one webview to many via the extension middleman
-			const message = event.data;
+				if (message.getDataFromDOM === 'anotherGrabWholeSplurgeFromWebview'){
+				const currentSplurgeElement = document.getElementById('splurge');
+				if (currentSplurgeElement) {
+						vscode.postMessage({ type: 'anotherGottenWholeSplurgeFromDOM', data: currentSplurgeElement.innerHTML, undoStackContent: undoStack});
+					} else {
+						console.log('Splurge element not found at the time of event, having received message.getDataFromDOM === "anotherGrabWholeSplurgeFromWebview" from the extension backend.');
+				}
+			}
+
 			if (message.postDataFromExtension === 'grabbedWholeSplurge') {
 				let myGrabbedSplurge = document.getElementById('splurge');
 				if (myGrabbedSplurge) {
@@ -124,13 +112,13 @@
 					}
 					// populate the splurge from the extension to the webview
 					myGrabbedSplurge.innerHTML = message.data;
+					console.log('undoStackContent is :', message.receivedUndoStackContent);
+					for (const item of message.receivedUndoStackContent){
+						undoStack.push(item);
+					}
 				}
 			}
-		}, true);
-		
-		// The following is for receipt to the broadcast done to the webviews
-		window.addEventListener('message', event => {
-			const message = event.data;
+			// The following is for receipt to the broadcast done to the webviews
 			switch (message.receivedBroadcast) {
 				case 'broadcastBlobReceivedByWebviews':
 					console.log('FROM EVENTLISTENER for blob broadcast done to webview event.data: ', message);
@@ -153,6 +141,8 @@
 								undoStack.pop();
 							}
 							break;
+						default:
+							break;
 						}
 				case 'broadcastKeyPressReceivedByWebviews':
 					console.log('FROM EVENTLISTENER for keyPress broadcast done to webview event.data: ', message);
@@ -161,10 +151,44 @@
 					blobified2.innerHTML = message.segmentHTML;
 					break;
 				default:
-					console.log("There was no recognised value of message.receivedBroadcast by the EventListener");
 					break;
 			}
 		}, true);
+	
+		// window.addEventListener ('message', event => { 
+		// 	const message = event.data;
+			
+		// }, true);
+
+		// window.addEventListener ('message', event => { 
+		// 	const message = event.data;
+			
+		// }, true);		
+	
+		// window.addEventListener ('message', event => { 
+		// 	const message = event.data;
+		// 	if (message.getDataFromDOM === 'grabWholeSplurgeFromWebview'){
+		// 		const currentSplurgeElement = document.getElementById('splurge');
+		// 		if (currentSplurgeElement) {
+		// 			// Posting from webview to extension after having received the trigger from the extension
+		// 				vscode.postMessage({ type: 'gotWholeSplurgeFromDOM', data: currentSplurgeElement.innerHTML});
+		// 			} else {
+		// 				console.log('Splurge element not found at the time of event.');
+		// 		}
+		// 	}		
+		// }, true);
+
+		// window.addEventListener('message', event => {
+		// 	// We are now in the process of broadcasting from one webview to many via the extension middleman
+		// 	const message = event.data;
+			
+		// }, true);
+		
+		// // The following is for receipt to the broadcast done to the webviews
+		// window.addEventListener('message', event => {
+		// 	const message = event.data;
+			
+		// }, true);
 
 		// The following event listener fires whenever a keyboard key is pressed.
 		splurgeContainer.addEventListener('input', (e) => {

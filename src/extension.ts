@@ -24,9 +24,12 @@ export function activate(context: vscode.ExtensionContext){
     // sent to all other webviews.
     
     // WebviewManager is an implementation of vscode.Disposable;  this makes things very convienient as 
-    // the disposable done to documentWebviews is managed within it.  The public dispose() method is called when 
-    // webviewManager is disposed, and the .onDidDipose within createOrShowView deletes a key-value pair 
-    // when the webview becomes closed manually or programmatically individually.
+    // the disposable done to documentWebviews is managed within it. The viewStateDisposable is a vscode.Disposable 
+    // that is returned by the event as .onDidChangeViewState on a webview panel. This event as .onDidChangeViewState 
+    // sets up this disposable, which becomes ultimately disposed when viewStateDisposable is called by the event as 
+    // .onDidDispose upon the same webview panel within the public functions as createOrShowWebview and splitWebview, 
+    // both within the class as WebviewManager. The event as .onDidDipose within createOrShowView (webviewManager) 
+    // deletes a key-value pair when the webview becomes closed manually or programmatically individually.
 
     // The instance of the WebviewManager lingers and survives after the lifetime of the activate function has expired.  
     // This is essential because references to functional informational state information are kept within the following 
@@ -104,7 +107,7 @@ export function activate(context: vscode.ExtensionContext){
         }                               // WebviewManager class 
         
         const returnedValue: ReturnValue = webviewManager.createOrShowWebview(viewType, 'Webview', presentActiveDocumentUriString);
-        // our returnedValue is of form { panel: vscode.WebviewPanel, newlyCreated: boolean}
+        // our returnedValue is of form {  uniqueViewTypeId: string, panel: vscode.WebviewPanel, newlyCreated: boolean }
         // The function createOrShowWebview returns a bare-bones webviewPanel, which is not containing any html skeleton 
         // or dynamic content
         
@@ -141,8 +144,10 @@ export function activate(context: vscode.ExtensionContext){
 
                             // We must also set 
                             webviewManager.primaryWebviewForDocument.set(webviewManager.currentActiveDocumentUriString, [uniqueViewTypeId, webviewPanel]);
-                            // This is necessary in order to select the primaryWebviewForDocument being active so that the commands 
-                            // bound to the keybindings can be sent to it. 
+                            // This is necessary in order that we do not reload from the JSON if the user invokes the createOrShowWebPanel 
+                            // command when any of the webview grapes are currently in focus. Here SHOW is good, which is what will be 
+                            // invoked, and CREATE would not be good because CREATE would create a new webview loading the JSON.  
+                            // Instead, the user may SPLIT the webview, using commmandDisposable002.
 
                             // Note that we set the following to associate a mapping between webviewManager.currentActiveDocumentUriString
                             // and mainJsonDataRecord. 
@@ -195,7 +200,7 @@ export function activate(context: vscode.ExtensionContext){
 
     const eventListenerDisposable001 = vscode.window.onDidChangeActiveTextEditor(editor => {
       
-        // The API of onDidChangeACtiveTextEditor says "An Event which fires when the active editor has changed. Note that 
+        // The API of onDidChangeActiveTextEditor says "An Event which fires when the active editor has changed. Note that 
         // the event also fires when the active editor changes to undefined". From my own investigations I note that when the 
         // TextEditor is deselected (i.e. a webview IS selected) then the event.document.uri.toString() will also be undefined, 
         // where event is a TextEditor.  According to the API  "onDidChangeActiveTextEditor: Event<TextEditor | undefined>". 
@@ -284,10 +289,10 @@ export function activate(context: vscode.ExtensionContext){
         panelFrom.webview.onDidReceiveMessage(
             message => {
                 switch (message.type) {
-                    case 'gotWholeSplurgeFromDOM':
+                    case 'anotherGottenWholeSplurgeFromDOM':
                         // We need to receive the whole splurge from the panelFrom
                         // Now it's safe to populate the DOM.  We are posting the message.data to panelNew
-                        mySubtitlesPanel.populateWebviewFromDOM(message.data, panelNew); 
+                        mySubtitlesPanel.populateWebviewFromDOM(message.data, message.undoStackContent, panelNew); 
                         break;
                 }
             },
@@ -297,6 +302,10 @@ export function activate(context: vscode.ExtensionContext){
         
         panelNew.webview.html = mySubtitlesPanel.getHtmlForWebview(panelNew.webview, fontSize);
 
+        // Now, once the html skeleton has been loaded in to our new webview, and, incidentally, the 
+        // JSON has also been loaded from the drive within it, we need to replace the contents of the 
+        // splurge in the new webview with that of the webview from which this command was invoked.
+        panelFrom.webview.postMessage({ getDataFromDOM: 'anotherGrabWholeSplurgeFromWebview' });
     });
 
     const commandDisposable003 = vscode.commands.registerCommand('whisperedit.triggerButtonClick', (args) => {

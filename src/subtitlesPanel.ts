@@ -126,9 +126,9 @@ export class SubtitlesPanel {
         }
     }
 
-    public populateWebviewFromDOM(data: string | undefined, panelTo: vscode.WebviewPanel){
+    public populateWebviewFromDOM(data: string | undefined, undoStackContent: string | undefined, panelTo: vscode.WebviewPanel){
         if (data) {
-            panelTo.webview.postMessage({ postDataFromExtension: 'grabbedWholeSplurge', data: data });
+            panelTo.webview.postMessage({ postDataFromExtension: 'grabbedWholeSplurge', data: data, receivedUndoStackContent: undoStackContent });
         }
     }
 
