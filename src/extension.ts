@@ -72,18 +72,25 @@ export function activate(context: vscode.ExtensionContext){
         const presentActiveDocument: vscode.TextDocument | undefined = presentActiveTextEditor?.document;
         const presentActiveDocumentUriString: string | undefined = presentActiveDocument?.uri.toString();
 
-        // This is to prevent an error appearing in the console if we initiate createOrShowWebview from 
-        // within an srt file, a vtt file, or a text file, or what have you
-        if (presentActiveDocumentUriString && /\.json$/i.test(presentActiveDocumentUriString)){
-        } else {
-            vscode.window.showInformationMessage( 'You need to focus within a JSON file which is the output of openAI whisper before you can open a(nother) Webview');
+        // The idea behind the following logic is that if no TextEditor has been opened, presentActiveDocumentUriString 
+        // will be undefined, and thus currentActiveDocumentUriString will be at its default value as the empty string,  
+        // but if one TextEditor has been opened previously, and a TextEditor is in focus when the extension starts, then 
+        // hopefully we can use this presentActiveDocumentUriString 
+
+        if (!presentActiveDocumentUriString){
+            vscode.window.showInformationMessage( 'You need to open a JSON file which is the output of openAI whisper before you can view the text within a Webview');
             return;
+        } else { // We do have a presentActiveTextEditor === true
+            webviewManager.currentActiveDocumentUriString = presentActiveDocumentUriString;
         }
 
-        if (presentActiveDocumentUriString){
-            webviewManager.currentActiveDocumentUriString = presentActiveDocumentUriString;
-        } else { 
-            vscode.window.showInformationMessage( 'You need to open a JSON file which is the output of openAI whisper before you can view the text within a Webview');
+
+        
+        // This is to prevent an error appearing in the console if we initiate createOrShowWebview from 
+        // within an srt file, a vtt file, or a text file, or what have you, or a webview
+        if (!(presentActiveDocumentUriString && /\.json$/i.test(presentActiveDocumentUriString))){
+            vscode.window.showInformationMessage( 'You need to focus within a JSON file which is the output of openAI whisper before you can open a webview');
+            return;
         }
 
         // We need to extract the first item of the array (which is the value of the key within 
@@ -106,10 +113,16 @@ export function activate(context: vscode.ExtensionContext){
                                         // terminates our command prior to even a SHOW (revealing) to the webview within
         }                               // WebviewManager class 
         
-        const returnedValue: ReturnValue = webviewManager.createOrShowWebview(viewType, 'Webview', presentActiveDocumentUriString);
-        // our returnedValue is of form {  uniqueViewTypeId: string, panel: vscode.WebviewPanel, newlyCreated: boolean }
+        const returnedValue: ReturnValue = webviewManager.createOrShowWebview(viewType, 'Webview');
+        // ReturnValue = { uniqueViewTypeId: string, panel: vscode.WebviewPanel, newlyCreated: boolean } | { abort: string }
         // The function createOrShowWebview returns a bare-bones webviewPanel, which is not containing any html skeleton 
         // or dynamic content
+        if ("abort" in returnedValue){
+            if (returnedValue.abort === "aborted") { // No active editor pertaining to a json file had been correctly opened prior than this point
+                vscode.window.showInformationMessage('Cannot split webview as you need to open a JSON output document from openai whisper first, and then a webview sec, and focus the webview');
+            }
+            return;
+        } 
         
         // Extract the boolean part of returnedValue to determine whether this is a shown webview or a newly created one
         const panelIsNewlyCreated: boolean = returnedValue.newlyCreated;
@@ -125,10 +138,9 @@ export function activate(context: vscode.ExtensionContext){
         const webviewPanel: vscode.WebviewPanel = returnedValue.panel;
 
         // We will also need the following
-        const uniqueViewTypeId: string = returnedValue.uniqueViewTypeId;
+        const uniqueViewTypeId: string = returnedValue.uniqueViewTypeId;   
 
-
-        // Set up message listener BEFORE setting HTML.  The disposable will be pushed onto context.subscriptions.push()
+       // Set up message listeners BEFORE setting HTML.  The disposable will be pushed onto context.subscriptions.push()
         // and therefore will be automatically cleaned up
         webviewPanel.webview.onDidReceiveMessage(
             async message => {
@@ -174,6 +186,8 @@ export function activate(context: vscode.ExtensionContext){
                         break;
                     case 'sendToWebviewView':
                         mySubtitlesWebviewViewProvider.updateExplorer(message.segmentHTML);
+                        break;
+                    default:
                         break;                                              
                 }
             },
@@ -189,16 +203,12 @@ export function activate(context: vscode.ExtensionContext){
             webviewPanel.webview.html = mySubtitlesPanel.getHtmlForWebview(webviewPanel.webview, fontSize);    
         }
 
-        // Now we must set
-        webviewManager.activeWebviewForDocument.set(presentActiveDocumentUriString, [uniqueViewTypeId, webviewPanel]);
-        // This setting to the mapping is crucial because later in splitWebview function we will extract this value by
-        // using the key which comes from an eventListener which fires upon when the TextEditor focus moves to a webview, or 
-        // a webview moves to a TextEditor, or one TextEditor to another TextEditor, but never from one webview to another
-        // no matter what the webviews are.  This key is called webviewManager.transientActiveDocumentUriString
+        // We tell the rest of the backend that a webview is active
+        webviewManager.aWebviewIsCurrentlyInFocus = true;
                             
     });
 
-    const eventListenerDisposable001 = vscode.window.onDidChangeActiveTextEditor(editor => {
+    const eventListenerDisposable001 = vscode.window.onDidChangeActiveTextEditor(async editor => {
       
         // The API of onDidChangeActiveTextEditor says "An Event which fires when the active editor has changed. Note that 
         // the event also fires when the active editor changes to undefined". From my own investigations I note that when the 
@@ -216,28 +226,104 @@ export function activate(context: vscode.ExtensionContext){
         // gives us the flexibility to store the following, only when a transition of focus occurs from a webview to a 
         // TextEditor or from one TextEditor to another one, while the variable as currentActiveDocumentUriString will retain record of
         // the last TextEditor selected
-        if (editor){
+      
+        if (editor){ 
+            // Here editor.document.uri will either return something or undefined
             webviewManager.transientActiveDocumentUriString = editor.document.uri.toString();
         } else {
-            webviewManager.transientActiveDocumentUriString = undefined;
-        } 
+            if (webviewManager.transientActiveDocumentUriString !== 'notAtAllATextEditor'){ 
+                // editor was undefined, so if trans transientActiveDocumentUriString === 'notAtAllATextEditor', 
+                // don't change transientActiveDocumentUriString, otherwise we set it to the value (undefined)
+                // of what editor was
+                webviewManager.transientActiveDocumentUriString = undefined;
+            }
+        }
+
+        webviewManager.handlerEventListenerDisposable001Output = 'eventListenerDisposable001DidSetTransientActiveDocumentUriStringFirst';
+
+        if (webviewManager.handlerOnDidChangeViewStateEventDataOfSplitWebview){
+            // onDidChangeViewStateEventData has run first, that is not this particular handler, but the other one
+            webviewManager.bothOfTheHandlersHaveBeenRunPrior(webviewManager.handlerOnDidChangeViewStateSavedObjectOfSplitWebview);
+        }
+
     });
     
     const commandDisposable002 = vscode.commands.registerCommand('whisperedit.splitWebview', () => {
 
         let viewType: string = "whisperWebviewPanel";
+     
+        // Our initial intent is to obtain the primary webview. If it doesn't exist then we knwow that we have called
+        // "whisperedit.splitWebview" when a webview for this particular currentActiveDocumentUriString doesn't
+        // exist. In this case, we should send an information message to the user and return gracefully.
+        // When "whisperedit.createOrShowWebview" was invoked, the primary webview register was guaranteed to have 
+        // become set, at this stage, by the command as 
+        //  webviewManager.primaryWebviewForDocument.set(webviewManager.currentActiveDocumentUriString, [uniqueViewTypeId, webviewPanel]);
+        // within the webviewReady clause of .onDidReceiveMessage() of "whisperedit.createOrShowWebview".
+        // However, the batton of which is the primary webview may have been passed on several times if the 
+        // initial and successive stages as webviews that held this batton have become closed.  The logic for this 
+        // is handled in .onDidDispose() of this very function as splitWebview. 
 
-        let returnedFromSplitPanel: { From: {WvIdFrom: string, panelFrom: vscode.WebviewPanel | undefined}, To: {WvIdTo: string, panelTo: vscode.WebviewPanel | undefined} } = 
+        // Here we are extracting the first item in the Set which is as the value of a key within our Map as documentWebviews
+        let member: [string, vscode.WebviewPanel] | undefined;
+                
+        // Recall that transientActiveDocumentUriString is set by an eventListener from the activate function,
+        // and hence will be defined if we are within a textEditor. transientActiveDocumentUriString will be 
+        // set to whatever the textEditor document uri is, every time that the user selects into focus the textEditor 
+
+        if (webviewManager.transientActiveDocumentUriString && webviewManager.transientActiveDocumentUriString !== 'notAtAllATextEditor'){ 
+            // The user has previously focused upon the textEditor
+            // There were 3 possibilities for transientActiveDocumentUriString:
+            // 1. The uri value of a Text editor after the user has made the focus selection correctly, returned by onDidChangeActiveTextEditor
+            // 2. undefined, returned by onDidChangeActiveTextEditor
+            // 3. the string as "notAtAllATextEditor", returned by onDidChangeActiveTextEditor
+            // We hereby are selecting number 1. only in our condition
+            member = webviewManager.primaryWebviewForDocument.get(webviewManager.transientActiveDocumentUriString);
+            } else { // !this.transientActiveDocumentUriString || this.transientActiveDocumentUriString === "notAtAllATextEditor"
+            // The user has NOT previously focused upon the textEditor
+            member = webviewManager.primaryWebviewForDocument.get(webviewManager.currentActiveDocumentUriString);
+        }
+
+        let IdFrom: string;
+        let panelFrom: vscode.WebviewPanel;
+        if (member){
+            IdFrom = member[0];
+            panelFrom = member[1];
+        } else { 
+            return; // There are no webviews at all stored with this key as either transientActiveDocumentUriString 
+            // or currentActiveDocumentUriString within the Map as primaryWebviewForDocument. So this command as 
+            // whisperedit.splitWebview must have been called either prior than the creation of the first webview,
+            // or AFTER the destruction till its sole existence, because if the first webview has been closed prior 
+            // than the invocation till "whisperedit.splitWebview" AND any other webviews should have existed, 
+            // the batton would have been passed on to one of them. So we cease processing at this point by returning,
+            // and this is the correct time to do so, prior than the invocation to webviewManager.splitWebview 
+            // altering the makeup of the map as webviewManager.documentWebviews. Hereby, any member found within 
+            // primaryWebviewForDocument CANNOT be the same webview as the one which shall be created if processing 
+            // continues.
+        }
+
+        // We need this panel which was stored in the primaryWebviewForDocument Mapping for this 
+        // textDocumentUriString in order to use it later, from which to populate the newly created webviewPanel.  
+
+        // The batton in the primary webivew may have been passed on, if the user has subsequently closed a primary 
+        // webview afterwards (the logic for this is handled in .onDidDispose).
+
+        // Here is where processing continues, i.e. if the member WAS found in the above conditional
+
+        let returnedFromSplitPanel: { WvIdTo: string, panelTo: vscode.WebviewPanel | undefined } | { abort: string } = 
                 webviewManager.splitWebview(viewType, 'Webview', context);
-        
-        const IdFrom: string = returnedFromSplitPanel.From.WvIdFrom;
-        const panelFrom: vscode.WebviewPanel | undefined = returnedFromSplitPanel.From.panelFrom;
-        
-        const IdNew: string = returnedFromSplitPanel.To.WvIdTo;
-        const panelNew: vscode.WebviewPanel | undefined = returnedFromSplitPanel.To.panelTo;
 
-        if  (!panelFrom || !panelNew){  // This condition is "unless we have both defined" 
-            return;                     // This return prevents us utilizing splitWebview command within a TextEditor
+        if ("abort" in returnedFromSplitPanel){
+            if (returnedFromSplitPanel.abort === "aborted2") { 
+            vscode.window.showInformationMessage('Cannot split webview unless you have a webview open and in focus'); 
+            }
+            return;
+        } 
+
+        const IdNew: string = returnedFromSplitPanel.WvIdTo;
+        const panelNew: vscode.WebviewPanel | undefined = returnedFromSplitPanel.panelTo;
+
+        if  (IdNew === "dummmy" || !panelNew){  // This condition is "unless we have both defined" 
+            return;  // This return prevents us further utilizing splitWebview command within a TextEditor beyond this point
         }
 
         // Set up message listener BEFORE setting HTML.  The disposable will be pushed onto context.subscriptions.push()
@@ -247,15 +333,31 @@ export function activate(context: vscode.ExtensionContext){
         // within the function populateWebviewFromDOM attached to the webpanel arguments which are passed in as parameters.
 
         // We establish all the onDidReceiveMessage because we need to be able to handle the response from data sent 
-        // prior than sending it.  Its purpose is to initiate the receipt done to the html data from splurge from panelFrom.
+        // prior than sending it. Its purpose is to initiate the receipt done to the html data from splurge from panelFrom.
         // Note that within the following we have panelFrom, not panelNew. 
+
+        panelFrom.webview.onDidReceiveMessage( 
+            message => {
+                switch (message.type){
+                    case 'anotherGottenWholeSplurgeFromDOM':
+                    // We need to receive the whole splurge from the panelFrom
+                    // Now it's safe to populate the DOM.  We are posting the message.data to panelNew
+                    mySubtitlesPanel.populateWebviewFromDOM(message.data, message.undoStackContent, panelNew); 
+                        break;
+                    default:
+                        break;
+                }
+            },
+            undefined,
+            context.subscriptions
+        );
 
         panelNew.webview.onDidReceiveMessage( 
             message => {
                 switch (message.type){
                     case 'webviewReady':
                         // We obtain the documentUriString for the bunch of grapes within which the present webviewPanel is found
-                        let myCurrentKey: string | undefined = undefined;
+                        let myCurrentKey: string | null;
                         myCurrentKey = webviewManager.findKeyByIdFromDocumentWebviews(IdNew, webviewManager.documentWebviews);
                 
                         // We need to obtain the value as mainJsonDataRecord from the mapping as uriToJsonMapping with 
@@ -275,6 +377,8 @@ export function activate(context: vscode.ExtensionContext){
                         break;
                     case 'sendToWebviewView':
                         mySubtitlesWebviewViewProvider.updateExplorer(message.segmentHTML);
+                        break;
+                    default:
                         break;                                       
                 };
                 
@@ -283,28 +387,11 @@ export function activate(context: vscode.ExtensionContext){
             context.subscriptions             
         );
         
-        // Be aware that the DOM has already been set up by the time 'gotWholeSplurgeFromDOM' is received. 
-        // We must deal with panelFrom
-         
-        panelFrom.webview.onDidReceiveMessage(
-            message => {
-                switch (message.type) {
-                    case 'anotherGottenWholeSplurgeFromDOM':
-                        // We need to receive the whole splurge from the panelFrom
-                        // Now it's safe to populate the DOM.  We are posting the message.data to panelNew
-                        mySubtitlesPanel.populateWebviewFromDOM(message.data, message.undoStackContent, panelNew); 
-                        break;
-                }
-            },
-            undefined,
-            context.subscriptions   
-        );
-        
         panelNew.webview.html = mySubtitlesPanel.getHtmlForWebview(panelNew.webview, fontSize);
 
-        // Now, once the html skeleton has been loaded in to our new webview, and, incidentally, the 
+        // Now, once the html skeleton has been loaded in to our new webview, and the 
         // JSON has also been loaded from the drive within it, we need to replace the contents of the 
-        // splurge in the new webview with that of the webview from which this command was invoked.
+        // splurge in the new webview by that of the old webview by (returning to) which this command was invoked.
         panelFrom.webview.postMessage({ getDataFromDOM: 'anotherGrabWholeSplurgeFromWebview' });
     });
 
@@ -317,18 +404,19 @@ export function activate(context: vscode.ExtensionContext){
     // So let's get this active webview and issue it with the data of each command each time its associated 
     // keypress happens
 
-        let theWebviewPanel: vscode.WebviewPanel | undefined;
-        // Firstly, grab the current DocumentUriString
-        if (webviewManager.activeWebviewForDocument.has(undefined)){
-            let myValueArray = webviewManager.activeWebviewForDocument.get(undefined);
-            if (myValueArray){
-                theWebviewPanel = myValueArray[1];
-            }
+        let theWebview: vscode.Webview;
+        const activeId = webviewManager.currentlyActiveIdOfWebViewSelectedFromOnDidChangeViewState;
+        const mykey = webviewManager.findKeyByIdFromDocumentWebviews(activeId, webviewManager.documentWebviews);
+        let myValueArray;
+        if (mykey){
+            myValueArray = webviewManager.activeWebviewForDocument.get(mykey);
         }
-          
-        // A bound press has been pressed.  Send the command to the webview.
-        theWebviewPanel?.webview.postMessage({ command: args.command });
-        
+        if (myValueArray){
+            theWebview = myValueArray[1];    
+            // A bound press has been pressed.  Send the command to the webview.
+            theWebview.postMessage({ command: args.command });
+        }
+                
         // vscode.window.showInformationMessage(`triggerButtonClick executed with options ${args.command}`);
 
 	});
@@ -344,56 +432,61 @@ export function activate(context: vscode.ExtensionContext){
     const regexHtmlEscape = new RegExp(Object.keys(htmlEscapeCharMap).join("|"), "g");
 
     const commandDisposable004 = vscode.commands.registerCommand('whisperedit.exportAllFormats', async () => {
-        // Obtain the ACTIVE webviewPanel
-        let myValue: [string, vscode.WebviewPanel] | undefined = undefined;
-        let uniqueViewTypeId: string | undefined = undefined;
-
+        
         // Our goal here is to find the active webview for the document and to look up its corresponding documentUriString.
         // We will also be able to read the variable as webviewManager.currentActiveDocumentUriString, and then refer to this
         // variable no matter whichever corresponding webview is opened for this document
-
+        
         // The variable as myValue is undefined before any webpanel is opened.  Thereafter (but before we refer to it) it 
         // keeps a record of the most recent active webviewpanel associated with a documentUriString, even if we 
         // (previously to reading it) go back to focus the Texteditor panel.  When the key is undefined we attain 
         // the precise webviewPanel which is active as its value
-        if (webviewManager.activeWebviewForDocument.has(webviewManager.transientActiveDocumentUriString)){
-            myValue = webviewManager.activeWebviewForDocument.get(webviewManager.transientActiveDocumentUriString);
-        }
-       
-        // We need also to obtain the webViewPanel, and that as the uniqueViewTypeId.
-        let webViewPanel;
-        if (myValue){
-            uniqueViewTypeId = myValue[0];
-            webViewPanel = myValue[1];
-        }
-
-        // Now we will find the key corresponding with the uniqueViewTypeId within the mapping as 
-        // webviewManager.documentWebviews with this id for the item within the set
-        let myCurrentKey: string | undefined = undefined;
-
-        if (uniqueViewTypeId){
-            myCurrentKey = webviewManager.findKeyByIdFromDocumentWebviews(uniqueViewTypeId, webviewManager.documentWebviews);
-        }
-
-        // Let's follow the breadcrumbs.  We have obtained the active webview, and have found its corresponding
-        // documentUriString from webviewManager.documentWebviews
-
+        
+        // Obtain the ACTIVE webviewPanel
+        let gottenArray: [string, vscode.Webview, vscode.WebviewPanel] | undefined;
+        gottenArray = webviewManager.activeWebviewForDocument.get(webviewManager.currentActiveDocumentUriString);
+        
+        // We need to obtain ACTIVE uniqueViewTypeId.
+        let uniqueViewTypeId: string;
+        // We need to obtain the ACTIVE webview
+        let webView: vscode.Webview | undefined;
+        // We need also to obtain ACTIVE webViewPanel.
+        let activeWebviewPanel: vscode.WebviewPanel;
+        
         // We need to obtain the value as mainJsonDataRecord from the mapping as uriToJsonMapping with the key as 
         // myCurrentKey
+        let mainJsonDataRecord;
         
-        let mainJsonDataRecord = webviewManager.uriToJsonMapping.get(myCurrentKey);
+        let myCurrentKey: string | null;
+        
+        if (gottenArray){
+            uniqueViewTypeId = gottenArray[0];
+            webView = gottenArray[1];
+            activeWebviewPanel = gottenArray[2];
+            myCurrentKey = webviewManager.findKeyByIdFromDocumentWebviews(uniqueViewTypeId, webviewManager.documentWebviews);
+            mainJsonDataRecord = webviewManager.uriToJsonMapping.get(myCurrentKey);
+        }
 
+        // if (webviewManager.currentlyActiveWebViewSelectedFromOnDidChangeViewState){
+        //     webView = webviewManager.currentlyActiveWebViewSelectedFromOnDidChangeViewState;
+        // }
+        
+        // Now we will find the key corresponding with the uniqueViewTypeId within the mapping as 
+        // webviewManager.documentWebviews with this id for the item within the set
+        
+        // Let's follow the breadcrumbs.  We have obtained the active webview, and have found its corresponding
+        // documentUriString from webviewManager.documentWebviews
+                
         // Now we need to update the content of mainJsonDataRecord accordingly from the webviewPanel. 
         // Note that we shall also modify the universal text property of the JSON object
-
 
         let universalTextField = "";
         let dynamicSplurge = "";
 
         // Here is where the main logic of our exportAllFormat commences
-        if (webViewPanel  && mainJsonDataRecord){
+        if (webView && mainJsonDataRecord){
             // We need to set an eventListener as onDidReceiveMessage upon the webview.
-            webViewPanel.webview.onDidReceiveMessage( message => {
+            webView.onDidReceiveMessage( message => {
                 switch (message.type) {
                     case 'gotWholeSplurgeFromDOM':
 
@@ -436,8 +529,8 @@ export function activate(context: vscode.ExtensionContext){
                         mainJsonDataRecord.text = universalTextField;
         
                         // When the key is undefined we set the precise webviewPanel which is active as its value.
-                        if (uniqueViewTypeId){
-                            webviewManager.activeWebviewForDocument.set(myCurrentKey, [uniqueViewTypeId, webViewPanel]);    
+                        if (uniqueViewTypeId && myCurrentKey){
+                            webviewManager.activeWebviewForDocument.set(myCurrentKey, [uniqueViewTypeId, webView, activeWebviewPanel]);    
                         }
         
                         // Now, first we write the data structure as modifiedJsonDataRecord to the disk.  In order to do this and to write to other 
@@ -591,7 +684,7 @@ export function activate(context: vscode.ExtensionContext){
             // extension the splurge data. I have put this after I have set up the listeners within the webview for the reply 
             // received.  Note that we still must have had ((webViewPanel  && mainJsonDataRecord) === true) to 
             // have had arrived here
-            webViewPanel.webview.postMessage({ getDataFromDOM: 'grabWholeSplurgeFromWebview' });
+            webView.postMessage({ getDataFromDOM: 'grabWholeSplurgeFromWebview' });
 
         } else {
             vscode.window.showInformationMessage('We require a webview panel to have been already opened before an Export to file');

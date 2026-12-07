@@ -230,8 +230,9 @@
 		// (bold, italics, underline), and the preceeding state of each time a significant text alteration 
 		// to the grabbed blob occurs.  The preceeding state is passed within the objectToAddOptionallyToUndoStack
 		// parameter, and the most updated blob id is passed within the paramter as dynamicallyGrabbedBlobFromDOM.
-		if (mutationToReceivingUndoStack !== 'addObjectToUndoStack' || mutationToReceivingUndoStack !== 'removeObjectFromUndoStack') {
-			console.log("Argument error from updateToExtUponSignificantChangeToBlob");
+		if (mutationToReceivingUndoStack === 'addObjectToUndoStack' || mutationToReceivingUndoStack === 'removeObjectFromUndoStack') {
+		} else {
+			console.log("Argument error from updateToExtUponSignificantChangeToBlob.  1st arg received was :", mutationToReceivingUndoStack);
 		}
 
 		console.log('dynamicallyGrabbedBlobFromDOM from updateToExtUponSignificantChangeToBlob is :', dynamicallyGrabbedBlobFromDOM);
