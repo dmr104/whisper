@@ -167,7 +167,17 @@ export function activate(context: vscode.ExtensionContext){
 
         const activeValue = webviewManager.activeWebviewForDocument.get(webviewManager.currentActiveDocumentUriString);
         
-        // apply the following UX filter logic
+        // The following is to cover the cases when the user has opened webviews, and then closed the 
+        // textEditor and then closed the webviews, and the opened a JSON file into a textEditor.
+        // In this scenerio 
+
+        // Aristotle says, for a reasoned argument to be valid, it must be well-grounded and well-reasoned.  
+        // The setting til the variables within the following UX logic means that the procedure is only valid 
+        // if the setting til these variables is good, and this is the responsibility of the rest of our 
+        // framework. The following UX filter logic is the well-reasoned part of the procedure.  I deduced 
+        // the following via a truth table involving activeValue and aWebViewisCurrentlyInFocus, and then I added 
+        // the extra variable as presentActiveTextEditor to strengthen one of the conditions.
+        // The following is the UX filter logic 
         if ((!activeValue && webviewManager.aWebviewIsCurrentlyInFocus) || (activeValue && !webviewManager.aWebviewIsCurrentlyInFocus && !presentActiveTextEditor) || (activeValue && webviewManager.aWebviewIsCurrentlyInFocus)){ 
             webviewManager.aWebviewIsCurrentlyInFocus = true;
         } else {
@@ -176,10 +186,10 @@ export function activate(context: vscode.ExtensionContext){
 
         if (!presentActiveDocumentUriString){
             if (!webviewManager.aWebviewIsCurrentlyInFocus){
-                vscode.window.showInformationMessage('Cannot create a webview by the command "whisperedit.createOrShowWebview" as, first, you need to open a JSON output document from openai whisper, and then, secondly, making sure that you are already focussed in this textEditor, run the command "whisperedit.createOrShowWebview".');
+                vscode.window.showInformationMessage('Cannot create a webview by the command "whisperedit.createOrShowWebview" as, first, you need to open a JSON output document from openai whisper, and then, secondly, making sure that you are already focussed in this textEditor, run this command "whisperedit.createOrShowWebview".');
                 return;
             } else {
-                vscode.window.showInformationMessage('You have already created an initial webview via the command "whisperedit.createOrShowWebview", and you currently have this webview in focus. So in these circumstances this command does nothing except give you this message. Also, the command "whisperedit.createOrShowWebview" can only be invoked from a textEditor which has open, and in focus, the JSON output from OpenAI Whisper. There it will show you your primary webview, or create one if there are no webviews currently in existence.');
+                vscode.window.showInformationMessage('You have already created an initial webview via the command "whisperedit.createOrShowWebview", and you currently a webview in focus. So in these circumstances this command does nothing except give you this message. Also, the command "whisperedit.createOrShowWebview" can only be invoked from a textEditor which has open, and in focus, the JSON output from OpenAI Whisper. There it will show you your primary webview, or create one if there are no webviews currently in existence.');
                 return;
             } 
     

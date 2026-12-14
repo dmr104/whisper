@@ -467,21 +467,34 @@ export class WebviewManager implements vscode.Disposable {
                 if (foundKeyFromThePanel && foundViewTypeIdFromPanel){
                 // clear documentWebviews
                 this.deleteValueFromSetOfDocumentWebviews(foundKeyFromThePanel, [foundViewTypeIdFromPanel, panel], this.documentWebviews);
-                // clear primaryWebviewForDocument
+
+                // clear primaryWebviewForDocument. Here, the primaryWebviewForDocument has been passed on like a batton if the initial webview has been closed, corresponding to the positive evaluation clause. Recall that we are, within this function dealing with a webview that got to be birthed as a consequence of a split, be that upon a webview which WAS the primary one at whatever stage, or NOT.
                 if (this.primaryWebviewForDocument.has(foundKeyFromThePanel)){ // if this panel which is now deleted from the documentWebviews WAS the primaryWebview for this uriKey
-                    const value = this.primaryWebviewForDocument.get(foundKeyFromThePanel);
-                    // Check whether this value exists
-                        if (value) {
+                    const primaryValue = this.primaryWebviewForDocument.get(foundKeyFromThePanel);
+
+                    let innerSetItem: Set<[string, vscode.WebviewPanel]> | undefined = this.documentWebviews.get(foundKeyFromThePanel);
+                    // Is there any grape (myFirstInnerArrayElement) remaining on the bunch corresponding to this uriKey? If so, pluck it.
+                    let myFirstInnerArrayElement = innerSetItem?.values().next().value;
+
+                    // Check whether this current webview we are deleting is the primaryValue 
+                        if (primaryValue && primaryValue[0] === foundViewTypeIdFromPanel) { // if it is.
+                            // In this clause, what was taken away from documentWebviews is the same than the value of primaryWebviewForDocument corresponding to this uriKey (foundKeyFromThePanel)
+                            // So, if it be that if there are no other webviews open corresponding to this foundKeyFromThePanel then myFirstInnerArrayElement is not found
                             // If there are no other webviews open corresponding to this foundKeyFromThePanel then myFirstInnerArrayElement is not found
-                            let innerSetItem: Set<[string, vscode.WebviewPanel]> | undefined = this.documentWebviews.get(foundKeyFromThePanel);
-                            let myFirstInnerArrayElement = innerSetItem?.values().next().value;
-                            if (!myFirstInnerArrayElement){ // So delete this uriKey from primaryWebviewForDocument
+                            if (!myFirstInnerArrayElement){ // There was no other remaining grape, so delete this uriKey from primaryWebviewForDocument
                                 this.primaryWebviewForDocument.delete(foundKeyFromThePanel); // This deletes the key-value pair
-                                this.activeWebviewForDocument.delete(foundKeyFromThePanel); // This deletes the key-value pair   
-                            } else { // Another webview exists corresponding to this uri key, so set the primaryWebviewforDocument to its first remaining set element 
+                                if (this.activeWebviewForDocument.has(foundKeyFromThePanel)){
+                                    let myActiveValue = this.activeWebviewForDocument.get(foundKeyFromThePanel);
+                                    if (myActiveValue && myActiveValue[0] === foundViewTypeIdFromPanel){
+                                        this.activeWebviewForDocument.delete(foundKeyFromThePanel);
+                                    }
+                                }
+                            } else { // Another webview exists corresponding to this uri key (the grape exists), so set the primaryWebviewforDocument to its first remaining set element 
                                 this.primaryWebviewForDocument.set(foundKeyFromThePanel, myFirstInnerArrayElement);
-                            }     
-                        }                  
+                            }
+                        }  else {
+                            // It is impossible that the primaryWebviewForDocument has been passed on like a batton from this particular webview we are closing, because to do so we would have needed to have closed it before we are now closing it, which is impossible. So therefore this clause is impossible, and only mentioned in passing as a note to the developer
+                        }                
                     }
                 }
                 this.aWebviewIsCurrentlyInFocus = false;    
@@ -680,8 +693,6 @@ export class WebviewManager implements vscode.Disposable {
         
 
         panelNew.onDidDispose(() => {
-            // Don't forget to dispose the eventListener disposable!!!
-            // viewStateDisposable.dispose();
 
             // We have the webview. Need to find the key and the viewTypeId
             const foundKeyFromThePanel = this.findKeyByWebviewPanelFromDocumentWebviews(panelNew, this.documentWebviews);
@@ -692,39 +703,49 @@ export class WebviewManager implements vscode.Disposable {
 
                 // clear primaryWebviewForDocument. Here, the primaryWebviewForDocument has been passed on like a batton if the initial webview has been closed, corresponding to the positive evaluation clause. Recall that we are, within this function dealing with a webview that got to be birthed as a consequence of a split, be that upon a webview which WAS the primary one at whatever stage, or NOT.
                 if (this.primaryWebviewForDocument.has(foundKeyFromThePanel)){ // this panel which is now deleted from the documentWebviews WAS the primaryWebview for this uriKey
-                const value = this.primaryWebviewForDocument.get(foundKeyFromThePanel);
-                // Check whether this value exists
-                    if (value && value[0] === foundViewTypeIdFromPanel) {
-                        // What was taken away from documentWebviews is the same as the value of primaryWebviewForDocument corresponding to this uriKey (foundKeyFromThePanel)
+                // primaryWebviewForDocument: Map<string, [string, vscode.WebviewPanel]>
+                const primaryValue = this.primaryWebviewForDocument.get(foundKeyFromThePanel);
+
+                let innerSetItem: Set<[string, vscode.WebviewPanel]> | undefined = this.documentWebviews.get(foundKeyFromThePanel);
+                // Is there any grape (myFirstInnerArrayElement) remaining on the bunch corresponding to this uriKey? If so, pluck it.
+                let myFirstInnerArrayElement = innerSetItem?.values().next().value;
+
+                // Check whether this current webview we are deleting is the primaryValue 
+                    if (primaryValue && primaryValue[0] === foundViewTypeIdFromPanel) { // if it is.
+                        // In this clause, what was taken away from documentWebviews is the same than the value of primaryWebviewForDocument corresponding to this uriKey (foundKeyFromThePanel)
                         // So, if it be that if there are no other webviews open corresponding to this foundKeyFromThePanel then myFirstInnerArrayElement is not found
-                        let innerSetItem: Set<[string, vscode.WebviewPanel]> | undefined = this.documentWebviews.get(foundKeyFromThePanel);
-                        // Is there any grape (myFirstInnerArrayElement) remaining on the bunch corresponding to this uriKey? If so, pluck it.
-                        let myFirstInnerArrayElement = innerSetItem?.values().next().value;
-                        if (!myFirstInnerArrayElement){ // There was no other remaining grape, so delete this uriKey from primaryWebviewForDocument, and from activeWebviewForDocument
+                        if (!myFirstInnerArrayElement){ // There was no other remaining grape, so delete this uriKey from primaryWebviewForDocument
                             this.primaryWebviewForDocument.delete(foundKeyFromThePanel); // This deletes the key-value pair
-                            this.activeWebviewForDocument.delete(foundKeyFromThePanel); // This deletes the key-value pair    
+                            
                         } else { // The grape exists, so therefore another webview exists corresponding to this uri key, so set the primaryWebviewforDocument to its first remaining set element 
                             this.primaryWebviewForDocument.set(foundKeyFromThePanel, myFirstInnerArrayElement);
                         }     
-                    } else { // Here, the primaryWebviewForDocument has NOT been passed on like a batton and the relevant opened webview still retains it. We therefore are dealing with a webview that has originated from a split which CANNOT possibly possess this batton. So we leave primartWebviewForDocument untouched
+                    } else { // Here, the primaryWebviewForDocument has NOT been passed on like a batton to this particular webview we are closing, and the relevant opened primary webview still retains it. We, therefore, are dealing with a webview that has originated from a split which CANNOT possibly possess this batton. So we leave primaryWebviewForDocument untouched, and only delete the value of activeWebviewForDocument corresponding with foundKeyFromThePanel if there are no more remaining grapes on the bunch
     
-                        // clear activeWebviews
+                        // clear activeWebview only if no more grapes on the bunch
                         if (this.activeWebviewForDocument.has(foundKeyFromThePanel)){
-                            // Clear activeWebviewForDocument
-                            const value = this.activeWebviewForDocument.get(foundKeyFromThePanel);
-                            // Check whether the value exists and clear it
-                            if (value) {
-            
-                                // Set the entry to undefined      
-                                this.activeWebviewForDocument.delete(foundKeyFromThePanel);
+                            const activeValue = this.activeWebviewForDocument.get(foundKeyFromThePanel);
+                            // Check whether the activeValue exists
+                            if (activeValue && activeValue[0] === foundViewTypeIdFromPanel) {
+                                
+                                // Was there any grape (myFirstInnerArrayElement) remaining on the bunch corresponding to this uriKey? If so, as we have already gotten foundKeyFromThePanel (which corresponds with this grape which was plucked), we can use it as a test.
+                                if (!myFirstInnerArrayElement){ // There was no other remaining grape, so delete this uriKey from activeWebviewForDocument
+                                    this.activeWebviewForDocument.delete(foundKeyFromThePanel); // This deletes the key-value pair
+                                } else { // else there is another remaining grape.
+                                    // So, we shall set the activeWebviewForDocument so that it will become the same value as the primaryWebviewForDocument.  I consider this preferable than the unpredictable behaviour of setting it to whatever remaining grape on the bunch happens to become first within the Set as the value of documentWebviews
+                                    // primaryWebviewForDocument: Map<string, [string, vscode.WebviewPanel]>
+                                    if (primaryValue){
+                                        // activeWebviewForDocument: Map<string, [string, vscode.WebviewPanel["webview"], vscode.WebviewPanel]>
+                                        this.activeWebviewForDocument.set(foundKeyFromThePanel, [ primaryValue[0], primaryValue[1].webview, primaryValue[1] ]);
+                                    } 
+                                } 
                             }                  
                         }
                     }                  
 
                 }
             }
-            
-            this.aWebviewIsCurrentlyInFocus = false;
+                this.aWebviewIsCurrentlyInFocus = false;
         });
 
         // We return in order to set up the webview content skeleton within activate. We must refer to an instance of the Subtitles
