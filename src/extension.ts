@@ -4,8 +4,11 @@ import { SubtitlesWebviewViewProvider } from './subtitlesWebviewViewProvider';
 import { WebviewManager, ReturnValue } from './webviewManager';
 import { ActivityWebviewViewProvider } from './activitybarWebviewViewProvider';
 import { WhisperFormatter } from './outputFileFormatter';
+import { unescape } from 'querystring';
 
 export function activate(context: vscode.ExtensionContext){
+    // I hope this makes sense to the reader. I am cogitating in a Victorian dialect of English called Cumberland whereby 
+    // the grammatical rules of this form of English are very different than that which is spoke today.
 
     // The first time a webview is populated we want to read from the file on disk.
     // When a webview is split we populate the new webview from the one which 
@@ -59,70 +62,183 @@ export function activate(context: vscode.ExtensionContext){
     const myWebviewFontSize: number = config.get<number>('webviewFontSize', 0);
     const fontSize: number | string = myWebviewFontSize > 0 ? `${myWebviewFontSize}px` : 'var(--vscode-editor-font-size)';
     
+    // We declare the following variable in the enclosing scope in order to pass it from 
+    // commandDisposable001 to commandDisposable005
+    let presentActiveTextEditor: vscode.TextEditor | undefined;
+
     const commandDisposable001 = vscode.commands.registerCommand("whisperedit.createOrShowWebview", () => {
                                   // I M P O R T A N T ! ! ! ! 
-        // We want that each each webview creation will only happen once.  Thereafter we will 
+        // We want that each each webview creation will only happen once.  Thereafter, we will 
         // run the command splitWebview if we want another webView by any TextDocument. This is a good 
-        // user experience. If the user runs createOrShowWebview from an active webview then 
-        // activeTextEditor becomes the value as undefined.
+        // user experience. If the user runs createOrShowWebview from an active webview, then 
+        // we want this function to do nothing but display an info message to the user, 
+        // as a webview is already being shown. If the user runs createOrShowWebview from a textEditor 
+        // or other place that is not a webview, nor a textEditor with an open appropriate JSON file 
+        // (outputted from OpenAI whisper), then we want this function to do nothing but display an info 
+        // message to the user.
 
-        // This will allow us to decide whether the focus is within a webview or the TextEditor.    
+        // We have the following scenarios:
+        // 1. The textEditor IS focused and DOES have a webview.  In this case we should SHOW the active webview
+        // 2. The textEditor IS focused and does NOT have a webview. In this case we should proceed to create the webview 
+        //    within this function, setting the valueAsArray with the same key as the currentActiveDocumentUriString by 
+        //    the map as the variable as activeWebviewForDocument
+        // 3. The TextEditor is NOT focused and DOES have a webview.  In this case it must be (or it is most probably)
+        //    that we are focused within a webview. If so, then proceed by doing nothing as the focused webview is already 
+        //    the active one for this document. If we are NOT focused within a TextEditor, and we are not focused within a
+        //    webview, then do nothing, while gracefully informing the user that the user is required to first open a TextEditor 
+        //    and focus within it prior than running this command.
+        // 4. The textEditor is NOT focused, and DOES NOT have a webview. In this case, we need to do nothing, and gracefully 
+        //    inform the user that the user is required to first open a TextEditor, and focus within it prior than running 
+        //    this command.
+
+        // We are also faced with the connundrum whereby if the user has open a texteditor and a bunch of webviews corresponding
+        // to this textEditor, and then she closes the textEditor, although the webviews should carry on working, and it should 
+        // be possible to split them, because the batton as the primary webview gets passed along the grapes whenever a primary 
+        // webview becomes closed, what if the user issues the command as CreateOrSplitWebview when only the grapes without 
+        // their root are opened? In this scenario we want the textEditor to reappear, becoming opened again.  
        
-        const presentActiveTextEditor: vscode.TextEditor | undefined  = vscode.window.activeTextEditor;
+        // Our modus operandi is as follows.
+        // Check whether panel already exists. If it does we SHOW it, not CREATE it.
+
+        // WE ARE NOW WITHIN WEBVIEW PANEL SHOW!!!!!!
+
+        let viewType: string = "whisperWebviewPanel";
+
+        // This following will allow us to determine which TextEditor was the last one clicked on, 
+        // or otherwise opened prior that having been clicked on.    
+       
+        presentActiveTextEditor = vscode.window.activeTextEditor;
+
+        // Clicking on the TextEditor will bring it into focus, and the variable as
+        // transientActiveDocumentUriString will be set by onDidChangeActiveTextEditor as a callback 
+        // within the activate function from eventListenerDisposable001.  But what if this hasn't happened yet?
+
+        // What if we are presently within the webview and have never clicked upon the corresponding TextEditor? 
+
+        // The API for window.activeTextEditor says "The active editor is the one that currently has focus or, 
+        // when none has focus, the one that has changed input most recently.". This is useful to our programming 
+        // paradigm because we have the following scenarios:
+        // 1. the textEditor is focused. In this case, the presentActiveTextEditor is set to the activeTextEditor
+        // 2. the TextEditor is NOT focused.  In this case it may be (or it is most probably) that we are 
+        //    focused within a webview.  But when invoked,  vscode.window.activeTextEditor will still be the same 
+        //    than the value of the active editor that changed most recently, so when it is invoked, 
+        //    presentActiveTextEditor will be set from the snapshot of what the activeTextEditor was last time it 
+        //    was invoked.
+
         const presentActiveDocument: vscode.TextDocument | undefined = presentActiveTextEditor?.document;
         const presentActiveDocumentUriString: string | undefined = presentActiveDocument?.uri.toString();
-
-        // The idea behind the following logic is that if no TextEditor has been opened, presentActiveDocumentUriString 
-        // will be undefined, and thus currentActiveDocumentUriString will be at its default value as the empty string,  
-        // but if one TextEditor has been opened previously, and a TextEditor is in focus when the extension starts, then 
-        // hopefully we can use this presentActiveDocumentUriString 
-
-        if (!presentActiveDocumentUriString){
-            vscode.window.showInformationMessage( 'You need to open a JSON file which is the output of openAI whisper before you can view the text within a Webview');
-            return;
-        } else { // We do have a presentActiveTextEditor === true
-            webviewManager.currentActiveDocumentUriString = presentActiveDocumentUriString;
-        }
-
-
         
         // This is to prevent an error appearing in the console if we initiate createOrShowWebview from 
-        // within an srt file, a vtt file, or a text file, or what have you, or a webview
-        if (!(presentActiveDocumentUriString && /\.json$/i.test(presentActiveDocumentUriString))){
-            vscode.window.showInformationMessage( 'You need to focus within a JSON file which is the output of openAI whisper before you can open a webview');
+        // within an srt file, a vtt file, or a text file, or some other file which is not a JSON file.
+        //  If we have selected a non-TextEditor, e.g. a webviewPanel, then presentActiveDocumentUriString 
+        // will be undefined and our registerCommand('createOrShowWebview') will return at this point. 
+        if (presentActiveDocumentUriString && !(/\.json$/i.test(presentActiveDocumentUriString))) {
+            vscode.window.showInformationMessage( 'You need to open a JSON file which is the output of openAI whisper, and focus within it (click it into focus), before you can open a webview by using this command as "whisperedit.createOrShowWebview"');
             return;
         }
 
-        // We need to extract the first item of the array (which is the value of the key within 
-        // webviewManager.primaryWebviewForDocument).  This is in order to obtain the string which is the first 
-        // item of the Array within Map<string, [string, vscode.WebviewPanel]>.  We do this in order to access 
-        // the recollection of which was the last active TextEditor selected.  If we have selected a non-TextEditor, 
-        // i.e. a webviewPanel, then presentActiveDocumentUriString will be undefined and our 
-        // registerCommand('createOrShowWebview') will return at this point
-
-        // IMPORTANT USER EXPERIENCE!!!! Whenever the user is within even the primary webview panel, or might be 
-        // within a secondary webview panel, or a tertiary or a 4th webpanel (basically anything other than the 
-        // TextEditor panel) then rather than jumping Webview panels when the createOrShowWebviewPanel command is invoked, 
-        // the UX will be much smoother where nothing happens upon a createOrShowWebpanel command after we already have 
-        // a primary Webview panel.  There should not be any jumping around willy-nilly:  the user experience will be 
-        // a stable one, not a cryptic one.  To change the  webview panel the user shall use the mouse or a builtin 
-        // command perhaps attached to a keybinding. 
-        let viewType: string = "whisperWebviewPanel";
-        if (!presentActiveTextEditor){  // presentActiveTextEditor is undefined if we are coming from a non-TextEditor 
-          return;                       // such as a webview, and the conditional return here is very important as it 
-                                        // terminates our command prior to even a SHOW (revealing) to the webview within
-        }                               // WebviewManager class 
+        // The idea behind the following logic is that if no TextEditor has been opened, presentActiveDocumentUriString 
+        // will be undefined, and thus currentActiveDocumentUriString will be at its default value as the empty string;  
+        // but if one TextEditor has been opened previously, and a TextEditor is in focus when the extension starts, then 
+        // we can use this presentActiveDocumentUriString.  It also filters out any createOrShowWebview command issued 
+        // from any webview.  Brilliant!  Just what we need (seriously!) 
         
-        const returnedValue: ReturnValue = webviewManager.createOrShowWebview(viewType, 'Webview');
-        // ReturnValue = { uniqueViewTypeId: string, panel: vscode.WebviewPanel, newlyCreated: boolean } | { abort: string }
-        // The function createOrShowWebview returns a bare-bones webviewPanel, which is not containing any html skeleton 
-        // or dynamic content
-        if ("abort" in returnedValue){
-            if (returnedValue.abort === "aborted") { // No active editor pertaining to a json file had been correctly opened prior than this point
-                vscode.window.showInformationMessage('Cannot split webview as you need to open a JSON output document from openai whisper first, and then a webview sec, and focus the webview');
+        // IMPORTANT USER EXPERIENCE!!!! Whenever the user is within even the primary webview panel, or might be 
+        // within a secondary webview panel, or a tertiary or a 4th webpanel (basically a webview, and which is as other than the 
+        // TextEditor panel) then rather than jumping Webview panels in a non-obvious way when the createOrShowWebviewPanel 
+        // command is invoked, the UX will be much smoother where, upon a createOrShowWebpanel command after we already have 
+        // a primary Webview panel, if nothing happens in these cases. There should not be any jumping around willy-nilly: the 
+        // user experience should be a stable one, not a cryptic one.  To change the webview panel, the user shall use the 
+        // mouse or a builtin command perhaps attached to a keybinding.
+
+        // There will always be one primary webview only, associated with any particular currentActiveDocumentUriString 
+        // unless it has been disposed.
+
+        // There will always be one active webview only, associated with any particular currentActiveDocumentUriString 
+        // unless it has been disposed.
+
+        // There may be many webviews (grapes) associated with any particular currentActiveDocumentUriString (bunch) 
+        // by the documentWebviews
+
+        // The following hack is to cover a weird case which sets the webviewManager.aWebviewIsCurrentlyInFocus 
+        // as false, even though a webview is presently in focus.  This covers a weird edge case whereby the 
+        // user may, from a webview, close another webview and then invoke this command as createOrShowWebview,
+        // without having clicked upon anything or entered any data in between.
+
+        const activeValue = webviewManager.activeWebviewForDocument.get(webviewManager.currentActiveDocumentUriString);
+        
+        // apply the following UX filter logic
+        if ((!activeValue && webviewManager.aWebviewIsCurrentlyInFocus) || (activeValue && !webviewManager.aWebviewIsCurrentlyInFocus && !presentActiveTextEditor) || (activeValue && webviewManager.aWebviewIsCurrentlyInFocus)){ 
+            webviewManager.aWebviewIsCurrentlyInFocus = true;
+        } else {
+            webviewManager.aWebviewIsCurrentlyInFocus = false;
+        }
+
+        if (!presentActiveDocumentUriString){
+            if (!webviewManager.aWebviewIsCurrentlyInFocus){
+                vscode.window.showInformationMessage('Cannot create a webview by the command "whisperedit.createOrShowWebview" as, first, you need to open a JSON output document from openai whisper, and then, secondly, making sure that you are already focussed in this textEditor, run the command "whisperedit.createOrShowWebview".');
+                return;
+            } else {
+                vscode.window.showInformationMessage('You have already created an initial webview via the command "whisperedit.createOrShowWebview", and you currently have this webview in focus. So in these circumstances this command does nothing except give you this message. Also, the command "whisperedit.createOrShowWebview" can only be invoked from a textEditor which has open, and in focus, the JSON output from OpenAI Whisper. There it will show you your primary webview, or create one if there are no webviews currently in existence.');
+                return;
+            } 
+    
+            // return in both cases: when we are calling from a webview, and when we are calling from a textEditor
+            // This covers the cases as:
+            // i). there was no json opened and this command was called upon an empty workspace
+            // ii). we called this command upon a webview which had previously been opened by this same command as createOrShowWebview
+
+        } else { // presentActiveDocumentUriString is defined
+            // in this clause, if transientActiveDocumetnUriString is the value as 'notAtAllATextEditor' 
+            // then we called this command from an empty workspace; but if, in this clause, 
+            // transientActiveDocumentUriString is NOT the value as 'notAtAllATextEditor', then we 
+            // called this command from a textEditor
+            // In both cases we update the value of transientActiveDocumetnUriString, and that 
+            // of currentActiveDocumentUriString
+            webviewManager.transientActiveDocumentUriString = presentActiveDocumentUriString;
+            webviewManager.currentActiveDocumentUriString = webviewManager.transientActiveDocumentUriString; 
+            // This covers the cases as:
+            // iii). there was no json opened and subsequently json was opened and this command was called
+            // iv). there was json opened already and subsequent this command was called
+            if (webviewManager.primaryWebviewForDocument.has(webviewManager.currentActiveDocumentUriString)){
+                const arrayValue = webviewManager.primaryWebviewForDocument.get(webviewManager.currentActiveDocumentUriString);
+                if (arrayValue){
+                    arrayValue[1].reveal();
+                }
+                return;
             }
-            return;
-        } 
+            // primaryWebviewForDocument: Map<string, [string, vscode.WebviewPanel]> = new Map();
+        }
+
+        // This should lead to a good user experience, as if the TextEditor is has not been clicked 
+        // upon but is currently open at the point the extension starts or restarts, then the currentActiveDocumentUriString
+        // will be the empty string. webviewManager.transientActiveDocumentUriString is a relic of a previous incarnation
+        // of this software, but I keep it to allow for future expandability in case I ever want a distinction between our 
+        // record of a particular clicked on editor at a historical moment in currentActiveDocumentUriString, and a more 
+        // temporal value of the last clicked on editor in transientActiveDocumentUriString 
+
+        // This conditional processing is effective because if vscode.window.activeTextEditor is undefined, because we are 
+        // not focused within an active text editor, or if the pertaining file which had been opened and show when the extension 
+        // started is NOT a json file, this processing occurs prior than the variable as transientActiveDocumentUriString being 
+        // become set by eventListenerDisposable001 = vscode.window.onDidChangeActiveTextEditor; and so, then, when 
+        // presentActiveDocumentUriString is defined, the variables as transientActiveDocumentUriString and 
+        // currentActiveDocumentUriString will be become updated from what these were within this scenario, 
+        // whereby it may be this case that currentActiveDocumentUriString was previously being as its default value as the empty string
+
+        // WE ARE NOW NOT ANY LONGER WITHIN WEBVIEW PANEL SHOW!!!!!!
+        
+        // THEREFORE WE ARE NOW WITHIN WEBVIEW PANEL CREATE!!!!!
+     
+        if (webviewManager.aWebviewIsCurrentlyInFocus){  
+            // This is as true if we are focused within a non-TextEditor, such as a webview
+            return;                       
+            // This return terminates our command prior to even a SHOW (revealing to) of the webview within
+        }   // WebviewManager class 
+        
+        const returnedValue: ReturnValue = webviewManager.createOrShowWebview(viewType, 'Webview', context);
+        // ReturnValue = { uniqueViewTypeId: string, panel: vscode.WebviewPanel, newlyCreated: boolean }
+        // The function createOrShowWebview returns a bare-bones webviewPanel, which is not containing any html skeleton 
+        // or dynamic content, which is populated by DOM manipulation
         
         // Extract the boolean part of returnedValue to determine whether this is a shown webview or a newly created one
         const panelIsNewlyCreated: boolean = returnedValue.newlyCreated;
@@ -133,6 +249,8 @@ export function activate(context: vscode.ExtensionContext){
 
 
         // OTHERWISE WE ARE ON A CREATE, NOT A SHOW
+        // Everything further that happens within this function predicates upon the fact that we are within 
+        // the procedure of a webview CREATE here now, as SHOW has been eliminated from our possibilities.
 
         // So extract the webpanel part of returnedValue in order to use it as the created bare-bones unpopulated webpanel. 
         const webviewPanel: vscode.WebviewPanel = returnedValue.panel;
@@ -154,7 +272,9 @@ export function activate(context: vscode.ExtensionContext){
                         if (presentActiveDocument){ 
                             let mainJSonDataRecord = await mySubtitlesPanel.populateWebviewFromFile(presentActiveDocument, webviewPanel);
 
-                            // We must also set 
+                            // We must also set the primary webview for the document. Our goal is that only if a textDocument 
+                            // was focused and a webview for it not currently being shown should the presentActiveDocument be not 
+                            // undefined, and hence the primaryWebviewForDocument be set. 
                             webviewManager.primaryWebviewForDocument.set(webviewManager.currentActiveDocumentUriString, [uniqueViewTypeId, webviewPanel]);
                             // This is necessary in order that we do not reload from the JSON if the user invokes the createOrShowWebPanel 
                             // command when any of the webview grapes are currently in focus. Here SHOW is good, which is what will be 
@@ -203,52 +323,134 @@ export function activate(context: vscode.ExtensionContext){
             webviewPanel.webview.html = mySubtitlesPanel.getHtmlForWebview(webviewPanel.webview, fontSize);    
         }
 
-        // We tell the rest of the backend that a webview is active
-        webviewManager.aWebviewIsCurrentlyInFocus = true;
-                            
+        // So we should, by associating a bunch of a webviews with a SPECIFIC document, collate these and send information from 
+        // one webview to all others in the Set when we need to broadcast individual segments from the DOM from one specific 
+        // broadcaster to the others in another function, which will require that a record of which grapes (webviews) are on what 
+        // bunch be kept.  
+        
+        // Remember that we are doing a webview CREATE, not a webview SHOW, so will need to perform the following procedures
+        webviewManager.addValueToSetOfDocumentWebviews(webviewManager.currentActiveDocumentUriString, [uniqueViewTypeId, webviewPanel], webviewManager.documentWebviews);
+        webviewManager.activeWebviewForDocument.set(webviewManager.currentActiveDocumentUriString, [uniqueViewTypeId, webviewPanel.webview, webviewPanel]);
+                         
     });
 
-    const eventListenerDisposable001 = vscode.window.onDidChangeActiveTextEditor(async editor => {
-      
-        // The API of onDidChangeActiveTextEditor says "An Event which fires when the active editor has changed. Note that 
-        // the event also fires when the active editor changes to undefined". From my own investigations I note that when the 
+
+    const commandDisposable005 = vscode.workspace.onDidCloseTextDocument(document => {
+        if (presentActiveTextEditor?.document === document){
+
+            // The document belonging to our stored editor has closed
+            presentActiveTextEditor = undefined;
+
+            // Additional code here.  Necessary for our User Experience
+            webviewManager.aWebviewIsCurrentlyInFocus = false;
+        }
+    });
+
+
+    const eventListenerDisposable001 = vscode.window.onDidChangeActiveTextEditor(editor => {
+        // The onDidChangeActiveTextEditor does indicate which current document is open.
+        
+        // The API of onDidChangeActiveTextEditor states: 
+        // window.onDidChangeActiveTextEditor: Event<TextEditor | undefined>  
+
+        // "An Event which fires when the active editor has changed. Note that the event also fires when 
+        // the active editor changes to undefined". 
+        
+        // From my own investigations I note that when the 
         // TextEditor is deselected (i.e. a webview IS selected) then the event.document.uri.toString() will also be undefined, 
         // where event is a TextEditor.  According to the API  "onDidChangeActiveTextEditor: Event<TextEditor | undefined>". 
         // This event will not fire when one webview is focused from another webview irregardless of which webviews these are.  
         // It will only fire when a TextEditor becomes focused from a webview, or a webview becomes focused from a TextEditor, or 
         // one TextEditor becomes focused from a different TextEditor.
         
-        // To record the last record of this behaviour in a variable as currentActiveDocumentUriString is especially useful as it allows
-        // us to fathom which TextEditor was last selected.  This may seem it is a duplication of information which is recorded 
+        // To record the last record of this behaviour when transientActiveDocumentUriString is neither the value as undefined nor 
+        // as the value as is in a variable as 'notAtAllATextEditor' in the variable as currentActiveDocumentUriString is 
+        // especially useful as it allows us to fathom which TextEditor was last selected at any time until another textEditor 
+        // is clicked upon.  This may seem it is a duplication of information which is recorded 
         // within the variable as transientActivedocumentUriString, but it is not.  It is not because currentActiveDocumentUriString 
         // will retain state after the focus of the document whose information it records is lost, while 
         // transientActiveDocumentUriString will lose its state at this point.  Therefore transientActiveDocumentUriString 
-        // gives us the flexibility to store the following, only when a transition of focus occurs from a webview to a 
-        // TextEditor or from one TextEditor to another one, while the variable as currentActiveDocumentUriString will retain record of
-        // the last TextEditor selected
-      
+        // gives us the flexibility to indicate state when a transition of focus occurs from a webview to a 
+        // TextEditor (neither undefined nor 'notAtAllATextEditor'), or from one TextEditor to a webview (undefined), or 
+        // from a TextEditor to another textEditor (neither undefined nor 'notAtAllATextEditor'), or from one webview 
+        // to another webview (to undefined from 'notAtAllATextEditor'), while the variable as currentActiveDocumentUriString 
+        // will retain record of the last TextEditor selected at any given time
+        console.log ("the textEditor fired");
+
+        // We need to set the currentActiveDocumentUriString in order to keep the variable as 
+        // currentActiveDocumentUriString up to date with whether any textEditor has been 
+        // re-selected into focus.  
+        
+        // By the logic of not being within webviewPanel.active, we are within the focus of a TextEditor, so we will
+        // keep a record of this TextEditor's documentUri toString (which is recorded within 
+        // transientActiveDocumentUriString) within the variable as currentActiveDocumentUriString.  As a 
+        // defensive procedure, we check whether there is already an active text editor for this 
+        // document prior.
+
         if (editor){ 
-            // Here editor.document.uri will either return something or undefined
+            // editor is true. This clause will fire if the textEditor WAS NOT already opened at the 
+            // time when the extension started, AND then the textEditor became manually opened when an 
+            // appropriate JSON file was opened, OR we have moved back the focus into this textEditor 
+            // from a webview by clicking on this textEditor 
             webviewManager.transientActiveDocumentUriString = editor.document.uri.toString();
-        } else {
-            if (webviewManager.transientActiveDocumentUriString !== 'notAtAllATextEditor'){ 
-                // editor was undefined, so if trans transientActiveDocumentUriString === 'notAtAllATextEditor', 
-                // don't change transientActiveDocumentUriString, otherwise we set it to the value (undefined)
-                // of what editor was
-                webviewManager.transientActiveDocumentUriString = undefined;
-            }
+            // We need to set the currentActiveDocumentUriString in order to keep the variable as 
+            // currentActiveDocumentUriString up to date. This is in order to keep a record of which 
+            // root of the bunch of grapes had been most recently selected by the last textEditor the user
+            // has visited, and we want the updating to this record as currentActiveDocumentUriString
+            // to happen every time the user clicks upon a webview, bringing it into focus and making it the 
+            // active one, after of course we have established factually that a textEditor has indeed been 
+            // clicked upon by the user.
+            webviewManager.currentActiveDocumentUriString = webviewManager.transientActiveDocumentUriString;
+            webviewManager.aWebviewIsCurrentlyInFocus = false;
+        } else { // editor is false
+            // A textEditor was already open when this extension started, and we have issued the command
+            // as createOrShowWebview, OR we have moved focus from a textEditor to a webview
+            vscode.window.showInformationMessage("Bingo jingo");
         }
 
-        webviewManager.handlerEventListenerDisposable001Output = 'eventListenerDisposable001DidSetTransientActiveDocumentUriStringFirst';
+        // The following is crucial state information within our race condition order delegation scheme
+        webviewManager.handlerEventListenerDisposable001Output_A = 'eventListenerDisposable001DidSetTransientActiveDocumentUriStringFirst';
 
-        if (webviewManager.handlerOnDidChangeViewStateEventDataOfSplitWebview){
-            // onDidChangeViewStateEventData has run first, that is not this particular handler, but the other one
-            webviewManager.bothOfTheHandlersHaveBeenRunPrior(webviewManager.handlerOnDidChangeViewStateSavedObjectOfSplitWebview);
+        // The following clause only runs if onDidChangeViewState has run first.  Otherwise it is 
+        // bypassed, doing nothing if eventListenerDisposable001 happens to win the race 
+        if (webviewManager.eitherCreateOrShowWebviewOrSplitWebviewEventData){
+            // onDidChangeViewState has run first --- that is not this particular handler, but the other one
+            webviewManager.attemptTheOnDidChangeViewStateLogic();
         }
 
     });
     
     const commandDisposable002 = vscode.commands.registerCommand('whisperedit.splitWebview', () => {
+
+        // This following will allow us to decide whether we started the extension upon a blank workspace
+        // If so, the following will be set as undefined
+        const presentActiveTextEditor: vscode.TextEditor | undefined = vscode.window.activeTextEditor;
+
+        const activeValue = webviewManager.activeWebviewForDocument.get(webviewManager.currentActiveDocumentUriString);
+
+        // apply the following UX filter logic
+        if ((!activeValue && webviewManager.aWebviewIsCurrentlyInFocus) || (activeValue && !webviewManager.aWebviewIsCurrentlyInFocus && !presentActiveTextEditor) || (activeValue && webviewManager.aWebviewIsCurrentlyInFocus)){
+            webviewManager.aWebviewIsCurrentlyInFocus = true;
+        } else {
+            webviewManager.aWebviewIsCurrentlyInFocus = false;
+        }
+
+        if ((presentActiveTextEditor)){ 
+            if (!webviewManager.aWebviewIsCurrentlyInFocus){
+                if (!activeValue){
+                    vscode.window.showInformationMessage('Cannot split a webview by the command "whisperedit.splitWebview" as, although you have opened a JSON file (hopefully an output JSON from Openai Whisper), you must first create a webview via the command "whisperedit.createOrShowWebview", and then, when such a webview is in focus, run this command "whisperedit.splitWebview".');
+                } else { // activeValue is defined
+                    vscode.window.showInformationMessage('You must currently have in focus a webview in order to use the command "whisperedit.splitWebview". You cannot invoke this command from a textEditor.');
+                }
+                return;
+            }
+        } else { // presentActiveTextEditor is not defined
+            if (!webviewManager.aWebviewIsCurrentlyInFocus){
+                vscode.window.showInformationMessage('Cannot split a webview by the command "whisperedit.splitWebview" as, first, you need to open a JSON output document from openai whisper, and then, secondly, create a webview via the command "whisperedit.createOrShowWebview", and then, thirdly, focus upon a webview (click into it), and then run this command "whisperedit.splitWebview".');
+            } 
+        } 
+      
+    
 
         let viewType: string = "whisperWebviewPanel";
      
@@ -257,7 +459,7 @@ export function activate(context: vscode.ExtensionContext){
         // exist. In this case, we should send an information message to the user and return gracefully.
         // When "whisperedit.createOrShowWebview" was invoked, the primary webview register was guaranteed to have 
         // become set, at this stage, by the command as 
-        //  webviewManager.primaryWebviewForDocument.set(webviewManager.currentActiveDocumentUriString, [uniqueViewTypeId, webviewPanel]);
+        // webviewManager.primaryWebviewForDocument.set(webviewManager.currentActiveDocumentUriString, [uniqueViewTypeId, webviewPanel]);
         // within the webviewReady clause of .onDidReceiveMessage() of "whisperedit.createOrShowWebview".
         // However, the batton of which is the primary webview may have been passed on several times if the 
         // initial and successive stages as webviews that held this batton have become closed.  The logic for this 
@@ -269,19 +471,34 @@ export function activate(context: vscode.ExtensionContext){
         // Recall that transientActiveDocumentUriString is set by an eventListener from the activate function,
         // and hence will be defined if we are within a textEditor. transientActiveDocumentUriString will be 
         // set to whatever the textEditor document uri is, every time that the user selects into focus the textEditor 
+            
+        // The user has NOT previously focused upon the textEditor
+        member = webviewManager.primaryWebviewForDocument.get(webviewManager.currentActiveDocumentUriString);
+        
+        // Within the splitWebview function, transientActiveDocumentUriString is either defined or undefined.
 
-        if (webviewManager.transientActiveDocumentUriString && webviewManager.transientActiveDocumentUriString !== 'notAtAllATextEditor'){ 
-            // The user has previously focused upon the textEditor
-            // There were 3 possibilities for transientActiveDocumentUriString:
-            // 1. The uri value of a Text editor after the user has made the focus selection correctly, returned by onDidChangeActiveTextEditor
-            // 2. undefined, returned by onDidChangeActiveTextEditor
-            // 3. the string as "notAtAllATextEditor", returned by onDidChangeActiveTextEditor
-            // We hereby are selecting number 1. only in our condition
-            member = webviewManager.primaryWebviewForDocument.get(webviewManager.transientActiveDocumentUriString);
-            } else { // !this.transientActiveDocumentUriString || this.transientActiveDocumentUriString === "notAtAllATextEditor"
-            // The user has NOT previously focused upon the textEditor
-            member = webviewManager.primaryWebviewForDocument.get(webviewManager.currentActiveDocumentUriString);
-        }
+        // Within the function as splitWebview, we use the following logic. If 
+        // webviewManager.aWebviewIsCurrentlyInFocus is as the value as false then we are NOT within a 
+        // webview, and so we must return at this point.  
+
+        // Else, if webviewManager.aWebviewIsCurrentlyInFocus is true, then we are within a webview, and so we must firstly 
+        // find the currently active webview by looking up the key of activeWebviewForDocument as either 
+        // transientActiveDocumentUriString (if we are clicked upon the focus to a textEditor), or 
+        // this.currentActiveDocumentUriString otherwise, if we are focused within a webview or some other unknown non-textEditor.
+
+        // This active webview corresponds to document key (root) and a webview (individual grape) within documentWebviews. 
+        // The key, which is the same string in both activeWebviewForDocument and in documentWebviews tells which entire 
+        // bunch of grapes this active webview belongs to, and we need this information in order to split the Webview, 
+        // else how do we know which bunch of grapes to put the newly created webview panel into?  If we had open, for 
+        // example bunch1 associated with doc1, and bunch2 associated with doc2, and we click onto doc1, then a webview 
+        // within bunch2, and split it; without this functionality of lookups the webview from bunch2 would gain a split from 
+        // bunch1. We want the functionality as if the user has in focus an open texteditor of bunch2 (which has a least 
+        // one open webview) and then issues the command as splitWebview, then the webview which has been recorded within 
+        // activeWebview will become split ; and if the user has open a webview corresponding to the document root as doc1 
+        // as the key, and then the user issues the command as splitWebivew, then we want the currently active webview to 
+        // become split for the key as the root of the bunch of grapes as doca.  This would not be what we desire.  
+        // I hope this makes sense. 
+
 
         let IdFrom: string;
         let panelFrom: vscode.WebviewPanel;
@@ -309,24 +526,52 @@ export function activate(context: vscode.ExtensionContext){
 
         // Here is where processing continues, i.e. if the member WAS found in the above conditional
 
-        let returnedFromSplitPanel: { WvIdTo: string, panelTo: vscode.WebviewPanel | undefined } | { abort: string } = 
+        let returnedFromSplitPanel: { WvIdTo: string, panelTo: vscode.WebviewPanel | undefined } = 
                 webviewManager.splitWebview(viewType, 'Webview', context);
-
-        if ("abort" in returnedFromSplitPanel){
-            if (returnedFromSplitPanel.abort === "aborted2") { 
-            vscode.window.showInformationMessage('Cannot split webview unless you have a webview open and in focus'); 
-            }
-            return;
-        } 
 
         const IdNew: string = returnedFromSplitPanel.WvIdTo;
         const panelNew: vscode.WebviewPanel | undefined = returnedFromSplitPanel.panelTo;
 
-        if  (IdNew === "dummmy" || !panelNew){  // This condition is "unless we have both defined" 
+        if  (!panelNew){  // This condition is "unless we have both defined" 
             return;  // This return prevents us further utilizing splitWebview command within a TextEditor beyond this point
         }
 
-        // Set up message listener BEFORE setting HTML.  The disposable will be pushed onto context.subscriptions.push()
+        // The variable as transientActiveDocumentUriString be set during our eventListenerDisposable001 within the 
+        // activate function. 
+         
+        // So we should, by associating a bunch of a webviews with a SPECIFIC document, collate these so that we may send 
+        // information from one primary webview to all others in the Set which is by the bunch of grapes as 
+        // webviewManager.documentWebviews when we need to broadcast individual segments from the DOM from this specific 
+        // broadcaster to the others in another function, which will require that a record of which grapes (webviews) which be on 
+        // what bunch (transDoc or currentDoc) be kept.  If transientActiveDocumentUriString has not become set yet beyond 
+        // its default value as 'notAtAllATextEditor', when the user should have clicked upon this textEditor, then the 
+        // conditional clause in the following will evaluate to be true.
+
+        webviewManager.addValueToSetOfDocumentWebviews(webviewManager.currentActiveDocumentUriString, [IdNew, panelNew], webviewManager.documentWebviews);
+        webviewManager.activeWebviewForDocument.set(webviewManager.currentActiveDocumentUriString, [IdNew, panelNew.webview, panelNew]);
+
+
+        // We must ought to have set the activeWebviewForDocument to record the new activeWebviewPanel that has been created.  
+        // This is done so that this active webview will have an association to be used later.  Recall that 
+        // transientActiveDocumentUriString is set within the onDidChangeActiveTextEditor callback within 
+        // eventListenerDisposable001 within the activate function, and will specifically record whether or not we are 
+        // within a TextEditor. The API of onDidChangeActiveTextEditor says "An Event which fires when the active editor 
+        // has changed. Note that the event also fires when the active editor changes to undefined". From my own investigations 
+        // I note that when the TextEditor is deselected (i.e. a webview IS selected) then the 
+        // event.document.uri.toString() will also be undefined, where event is a TextEditor.  
+        // (According to the API "onDidChangeActiveTextEditor: Event<TextEditor | undefined>"). 
+        // This event will not fire when one webview is focused from another webview irregardless of which 
+        // webviews these are.  It will only fire when a TextEditor becomes focused from 
+        // a webview (becoming an uri), or a webview becomes focused from a TextEditor (becoming the value as undefined), or 
+        // when one TextEditor becomes focused from a different TextEditor (becoming an uri).
+        
+        // To record the last record of this behaviour in a variable as activeWebviewForDocument is especially useful as it allows us 
+        // to fathom which TextEditor was last selected. We store this information in the variable as currentActiveDocumentUriString.  
+        // This may seem it is a duplication of information which is recorded within the variable as transientActiveDocumentUriString, 
+        // but it is not.  It is not because currentActiveDocumentUriString will retain state after the focus of the document whose 
+        // information it records is lost, while transientActiveDocumentUriString will lose its state at this point. 
+
+        // We now set up the message listener BEFORE setting HTML.  The disposable will be pushed onto context.subscriptions.push()
         // and therefore will be automatically cleaned up.  Note that within the javascript run within the webview this 
         // particular eventListener is a wrapper around the other eventListeners.  This is perfectly fine as we are only 
         // calling the outer one the once.  We mirror this coding pattern by putting the all the inner onDidReceiveMessage 
@@ -393,28 +638,40 @@ export function activate(context: vscode.ExtensionContext){
         // JSON has also been loaded from the drive within it, we need to replace the contents of the 
         // splurge in the new webview by that of the old webview by (returning to) which this command was invoked.
         panelFrom.webview.postMessage({ getDataFromDOM: 'anotherGrabWholeSplurgeFromWebview' });
+
+
     });
 
     const commandDisposable003 = vscode.commands.registerCommand('whisperedit.triggerButtonClick', (args) => {
-    // We want to invoke the commands as specified from package.json by the relevant webview only.  Each has a 
-    // unique webviewId. We have access to the currently active webview which is stored within the array value 
-    // of webviewManager.activeWebviewForDocument: Map<string | undefined, [ uniqueViewTypeId, webviewPanel ]> 
-    // with the corresponding key as undefined
+        // We want to invoke the commands as specified from package.json by the relevant webview only.  Each webview has a 
+        // unique webviewId. We have access to the currently active webview which is stored within the array value of 
+        // activeWebviewForDocument: Map<string, [string, vscode.WebviewPanel["webview"], vscode.WebviewPanel]> 
 
-    // So let's get this active webview and issue it with the data of each command each time its associated 
-    // keypress happens
+        // So let's get this active webview and issue it with the data of each command each time its associated 
+        // keypress happens
 
-        let theWebview: vscode.Webview;
-        const activeId = webviewManager.currentlyActiveIdOfWebViewSelectedFromOnDidChangeViewState;
-        const mykey = webviewManager.findKeyByIdFromDocumentWebviews(activeId, webviewManager.documentWebviews);
-        let myValueArray;
-        if (mykey){
-            myValueArray = webviewManager.activeWebviewForDocument.get(mykey);
+        // The intent of the following is that if a textEditor is in focus, we use the latest assignation of that which 
+        // is to describe the key for this, which is the variable as transientActiveDocumentUriString; otherwise we use the 
+        // variable as currentActiveDocumentUriString
+
+        let valueAsArray;
+
+        // activeWebviewForDocument: Map<string, [string, vscode.WebviewPanel["webview"], vscode.WebviewPanel]>
+        
+        if (webviewManager.transientActiveDocumentUriString){
+            valueAsArray = webviewManager.activeWebviewForDocument.get(webviewManager.transientActiveDocumentUriString);
+        } else {
+            valueAsArray = webviewManager.activeWebviewForDocument.get(webviewManager.currentActiveDocumentUriString);
         }
-        if (myValueArray){
-            theWebview = myValueArray[1];    
+        
+        let theWebViewType;
+        let theWebview: vscode.Webview;
+        if (valueAsArray){
+            theWebViewType = valueAsArray[0];
+            theWebview = valueAsArray[1];
+            
             // A bound press has been pressed.  Send the command to the webview.
-            theWebview.postMessage({ command: args.command });
+            theWebview.postMessage({ command: args.command });     
         }
                 
         // vscode.window.showInformationMessage(`triggerButtonClick executed with options ${args.command}`);
@@ -694,7 +951,7 @@ export function activate(context: vscode.ExtensionContext){
 
     context.subscriptions.push(webviewManager, mySubtitlesPanel, commandDisposable001, 
         eventListenerDisposable001 ,commandDisposable002, commandDisposable003, 
-       webviewViewDisposable001, webviewViewDisposable002, commandDisposable004);
+       webviewViewDisposable001, webviewViewDisposable002, commandDisposable004, commandDisposable005);
     
 }
 
