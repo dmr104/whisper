@@ -342,6 +342,33 @@ export function activate(context: vscode.ExtensionContext){
         webviewManager.addValueToSetOfDocumentWebviews(webviewManager.currentActiveDocumentUriString, [uniqueViewTypeId, webviewPanel], webviewManager.documentWebviews);
         webviewManager.activeWebviewForDocument.set(webviewManager.currentActiveDocumentUriString, [uniqueViewTypeId, webviewPanel.webview, webviewPanel]);
                          
+        // We must also ensure this panel sets handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C 
+        // such that the user does not need to click within it in order to exportToAllFormats which would otherwise
+        // rely upon webviewManager.handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C 
+        // being set by the .onDidChangeViewState
+        const webview = webviewPanel.webview;
+                    
+        const webviewType = webviewPanel.viewType;
+        // webviewPanel.active is true when, after having created webviews, we focus the activeTextEditor 
+        // and invoke whisperedit.createOrShowWebview, or when we, after having created webviews, focus the 
+        // activeTextEditor and then focus THIS particular webview, i.e. the one that got created here as the 
+        // webview as 'panel' only, namely the first webview that got created.  This event now here also fires 
+        // when this particular webview is initially created, hence when the focus moves attention from the 
+        // textEditor to the created one. When it does so, the variable as 
+        // webviewManager.handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C is set once upon this 
+        // particular webview we are creating via a createOrShowWebview.
+        const theCurrentFocusOfThisParticularWebview = webviewPanel.active;
+        const valueAsArray: [string, vscode.WebviewPanel["webview"], vscode.WebviewPanel] = [webviewType, webview, webviewPanel];
+        const webviewIsVisible = webviewPanel.visible;
+        const foundKey = webviewManager.findKeyByIdFromDocumentWebviews(webviewType, webviewManager.documentWebviews);
+
+        webviewManager.handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C = {
+            webviewType,
+            theCurrentFocusOfThisParticularWebview,
+            valueAsArray,
+            webviewIsVisible,
+            foundKey
+        };
     });
 
 
@@ -367,6 +394,11 @@ export function activate(context: vscode.ExtensionContext){
 
 
     const eventListenerDisposable001 = vscode.window.onDidChangeActiveTextEditor(editor => {
+        if (webviewManager.ceaseFurtherProcessing) { 
+            webviewManager.ceaseFurtherProcessing = false;
+            webviewManager.handlerEventListenerDisposable001Output_A = undefined;    
+            return; 
+        }
         // The onDidChangeActiveTextEditor does indicate which current document is open.
         
         // The API of onDidChangeActiveTextEditor states: 
@@ -424,7 +456,7 @@ export function activate(context: vscode.ExtensionContext){
         } else { // editor is false
             // A textEditor was already open when this extension started, and we have issued the command
             // as createOrShowWebview, OR we have moved focus from a textEditor to a webview
-            vscode.window.showInformationMessage("Bingo jingo");
+            // vscode.window.showInformationMessage("Bingo jingo");
         }
 
         // The following is crucial state information within our race condition order delegation scheme
@@ -658,7 +690,33 @@ export function activate(context: vscode.ExtensionContext){
         // splurge in the new webview by that of the old webview by (returning to) which this command was invoked.
         panelFrom.webview.postMessage({ getDataFromDOM: 'anotherGrabWholeSplurgeFromWebview' });
 
+        // We must also ensure this panelNew sets handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C 
+        // such that the user does not need to click within it in order to exportToAllFormats which would otherwise
+        // rely upon webviewManager.handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C 
+        // being set by the .onDidChangeViewState
+        const webview = panelNew.webview;
+                    
+        const webviewType = panelNew.viewType;
+        // panelNew.active is true when, after having created the initial webview, we focus it 
+        // and invoke whisperedit.splitWebview, or when we, after having created the initial webview, focus  
+        // upon it and then focus THIS particular webview, i.e. the one that got created here as the 
+        // webview as 'panelNew' only, namely the most recent webview that got created.  This event now here 
+        // also fires when this particular webview is birthed via a splitWebview, hence when the focus moves 
+        // attention from any previous webview to the now birthed one. When it does so, the variable as 
+        // webviewManager.handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C is set once
+        // upon this particular webview we are birthing via a splitWebview.
+        const theCurrentFocusOfThisParticularWebview = panelNew.active;
+        const valueAsArray: [string, vscode.WebviewPanel["webview"], vscode.WebviewPanel] = [webviewType, webview, panelNew];
+        const webviewIsVisible = panelNew.visible;
+        const foundKey = webviewManager.findKeyByIdFromDocumentWebviews(webviewType, webviewManager.documentWebviews);
 
+        webviewManager.handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C = {
+            webviewType,
+            theCurrentFocusOfThisParticularWebview,
+            valueAsArray,
+            webviewIsVisible,
+            foundKey
+        };
     });
 
     const commandDisposable003 = vscode.commands.registerCommand('whisperedit.triggerButtonClick', (args) => {
@@ -720,7 +778,7 @@ export function activate(context: vscode.ExtensionContext){
         
         // Obtain the ACTIVE webviewPanel
         let gottenArray: [string, vscode.Webview, vscode.WebviewPanel] | undefined;
-        const myObject = webviewManager.handlerOnDidChangeViewStateSavedObjectOfSplitWebview_B_Or_C;
+        const myObject = webviewManager.handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C;
         gottenArray = myObject.valueAsArray;
         // gottenArray = webviewManager.activeWebviewForDocument.get(webviewManager.currentActiveDocumentUriString);
         

@@ -220,7 +220,7 @@ export class WebviewManager implements vscode.Disposable {
     // function as doProceedToRunTheLogicWithinOnDidChangeViewState() is passed this same argument via the wrapper 
     // function as attemptTheOnDidChangeViewStateLogic().
 
-    public handlerOnDidChangeViewStateSavedObjectOfSplitWebview_B_Or_C!: HandlerObject;
+    public handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C!: HandlerObject;
 
     public attemptTheOnDidChangeViewStateLogic(){
         if (!this.handlerEventListenerDisposable001Output_A || !this.eitherCreateOrShowWebviewOrSplitWebviewEventData){
@@ -236,7 +236,7 @@ export class WebviewManager implements vscode.Disposable {
         // doProceedToRunTheLogicWithinOnDidChangeViewState in a way which is specified and 
         // documented at the beginning of this very file.
         console.log("from wrapper as attemptTheOnDidChangeViewStateLogic");
-        this.doProceedToRunTheLogicWithinOnDidChangeViewState(this.handlerOnDidChangeViewStateSavedObjectOfSplitWebview_B_Or_C);
+        this.doProceedToRunTheLogicWithinOnDidChangeViewState(this.handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C);
 
     }
 
@@ -372,6 +372,9 @@ export class WebviewManager implements vscode.Disposable {
     // not a 1:many.  When the key is undefined we attain the precise webviewPanel which is active as its value.  This is good for 
     // us.  It allows us to select the active webview.
     public activeWebviewForDocument: Map<string, [string, vscode.WebviewPanel["webview"], vscode.WebviewPanel]> = new Map();
+
+    // The following variable is need to curtail the secondary eventListener firing when we are birthing a webview
+    public ceaseFurtherProcessing = false;
     
     public createOrShowWebview(viewType: string, title: string, context: vscode.ExtensionContext): ReturnValue {
 
@@ -406,6 +409,8 @@ export class WebviewManager implements vscode.Disposable {
         // increment the class counter for a unique viewType ID
         WebviewManager.webviewCounter++;
 
+        this.ceaseFurtherProcessing = true;
+
         // REMINDER: We are still within the WEBPANEL CREATE!! 
 
 
@@ -425,6 +430,11 @@ export class WebviewManager implements vscode.Disposable {
 
         // We set a disposable onDidChangeViewState upon the webviewPanel panelNew
         panel.onDidChangeViewState((e: vscode.WebviewPanelOnDidChangeViewStateEvent) => {
+            if (this.ceaseFurtherProcessing) { 
+                this.ceaseFurtherProcessing = false;
+                this.handlerEventListenerDisposable001Output_A = undefined;
+                return; 
+            }
             // The following is crucial state information within our race condition order delegation scheme
             this.eitherCreateOrShowWebviewOrSplitWebviewEventData = { 
                 source: 'handlerOnDidChangeViewStateEventDataOfCreateOrShowWebview',
@@ -439,14 +449,14 @@ export class WebviewManager implements vscode.Disposable {
             // and invoke whisperedit.createOrShowWebview, or when we, after having created webviews, focus the 
             // activeTextEditor and then focus THIS particular webview, i.e. the one that got created here as the 
             // webview as 'panel' only, namely the first webview that got created.  This event also here fires 
-            // when thos particular webview is split, hence when the focus moves attention from this webview to 
+            // when this particular webview is split, hence when the focus moves attention from this webview to 
             // the split one. When it does so the event fires once upon this particular webview we are leaving from.
             const theCurrentFocusOfThisParticularWebview = webviewPanel.active;
             const valueAsArray: [string, vscode.WebviewPanel["webview"], vscode.WebviewPanel] = [webviewType, webview, webviewPanel];
             const webviewIsVisible = webviewPanel.visible;
             const foundKey = this.findKeyByIdFromDocumentWebviews(webviewType, this.documentWebviews);
 
-            this.handlerOnDidChangeViewStateSavedObjectOfSplitWebview_B_Or_C = {
+            this.handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C = {
                 webviewType,
                 theCurrentFocusOfThisParticularWebview,
                 valueAsArray,
@@ -553,13 +563,13 @@ export class WebviewManager implements vscode.Disposable {
 
             // type_of_trans    | TE_fired  | create    | split | oDCreate  | oDSplit   | wrapper   | doProceed |
             // -----------------+-----------+-----------+-------+-----------+-----------+-----------+-----------|
-            // TE -> createCr   | 2         | 1         |       |           |           |           |           |
-            // create => TE     | 4         |           |       | 1         |           | 2         | 3         |
+            // TE -> createCr   | x         | 1         |       |           |           |           |           |
+            // create => TE     | 2         |           |       | 1         |           | 3         | 4         |
             // TE => create     | 1         |           |       | 2         |           | 3         | 4         |
-            // create -> split  |           |           | 1     | 2         |           |           |           |
+            // create -> split  |           |           | 1     | x         |           |           |           |
             // split => TE      | 2         |           |       |           | 1         | 3         | 4         |
             // TE => split      | 1         |           |       |           | 2         | 3         | 4         |
-            // split -> split   |           |           | 1     |           | 2         |           |           |
+            // split -> split   |           |           | 1     |           | x         |           |           |
             // split => create  |           |           |       | 2         | 1         |           |           |     
             // create => split  |           |           |       | 1         | 2         |           |           |
             // TE -> createSh   | 1         |           |       | 2         |           | 3         | 4         |
@@ -568,10 +578,10 @@ export class WebviewManager implements vscode.Disposable {
             // create -> create     ............... is blocked ...................
 
             // ***** TABLE KEY ******
-            // TE -> create means from a TextEditor we invoked the command as whisperedit.createOrShowWebview.
-            // TE => split means from a TextEditor we shifted the focus from this TE to a webview which had been birther by splitWebview
-            // TE -> createCr means that a webviewManager.createOrShow is invoked on textEditor resulting in a create
-            // TE -> createSh means that a webviewManager.createOrShow is invoked on textEditor resulting in a show
+            // TE -> create = from a TextEditor we invoked the command as whisperedit.createOrShowWebview.
+            // TE => split = from a TextEditor when we shifted the focus from this TE to a webview which had been birthed by splitWebview
+            // TE -> createCr = that a webviewManager.createOrShow is invoked on textEditor resulting in a create
+            // TE -> createSh = that a webviewManager.createOrShow is invoked on textEditor resulting in a show
             // TE_fired = eventListenerDisposable001
             // create = the command as webviewManager.createOrShowWebview
             // split = the command as webviewManager.splitWebview
@@ -579,6 +589,7 @@ export class WebviewManager implements vscode.Disposable {
             // oDSplit = the event Listener as .onDidChangeViewState from within webviewManager.splitWebview
             // wrapper = the command as attemptTheOnDidChangeViewStateLogic
             // doProceed = the command as doProceedToRunTheLogicWithinOnDidChangeViewState
+            // an x in the column means that further processing stops here at this point within the chain of events 
 
             // From the above table we can see that doProceed fires within 5 eventualities:
             // 1. create => TE
@@ -612,10 +623,10 @@ export class WebviewManager implements vscode.Disposable {
             // 4. TE => split
             // The same reasoning also applies 
 
-            // 6. TE => createSh
+            // 5. TE => createSh
             // As we are coming away from a textEditor, moving focus to a webview which had previously 
             // been created by createOrShow webview, the same reasoning applies that as the webview is 
-            // gaining focus, we set the same variables than above as the same values.                
+            // gaining focus, we set the same variables than above in the same values.                
             
             // THUS IN ALL THESE EVENTUALITIES, THE USER IS SHIFTING THE FOCUS TO A PARTICULAR WEBVIEW 
             // FROM A CORRESPONDING TEXT EDITOR. 
@@ -640,7 +651,7 @@ export class WebviewManager implements vscode.Disposable {
         // (vscode.window.onDidChangeActiveTextEditor), which does no longer fail when it ought as both
         // this.handlerEventListenerDisposable001Output_A and 
         // this.eitherCreateOrShowWebviewOrSplitWebviewEventData are set
-        this.eitherCreateOrShowWebviewOrSplitWebviewEventData = undefined;
+        //this.eitherCreateOrShowWebviewOrSplitWebviewEventData = undefined;
     };
 
     public splitWebview(viewType: string, title: string, context: vscode.ExtensionContext): { WvIdTo: string, panelTo: vscode.WebviewPanel | undefined } {
@@ -665,10 +676,17 @@ export class WebviewManager implements vscode.Disposable {
         );
 
         // increment the class counter for a unique viewType ID
-        WebviewManager.webviewCounter++;        
+        WebviewManager.webviewCounter++;
+        
+        this.ceaseFurtherProcessing = true;
         
         // We set a disposable onDidChangeViewState upon the webviewPanel panelNew
         panelNew.onDidChangeViewState((e: vscode.WebviewPanelOnDidChangeViewStateEvent) => {
+            if (this.ceaseFurtherProcessing) { 
+                this.ceaseFurtherProcessing = false;
+                this.handlerEventListenerDisposable001Output_A = undefined;
+                return; 
+            }
             // The following is crucial state information within our race condition order delegation scheme
             this.eitherCreateOrShowWebviewOrSplitWebviewEventData = { 
                 source: 'handlerOnDidChangeViewStateEventDataOfSplitWebview',
@@ -691,7 +709,7 @@ export class WebviewManager implements vscode.Disposable {
             const webviewIsVisible = webviewPanel.visible;
             const foundKey = this.findKeyByIdFromDocumentWebviews(webviewType, this.documentWebviews);
 
-            this.handlerOnDidChangeViewStateSavedObjectOfSplitWebview_B_Or_C = {
+            this.handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C = {
                 webviewType,
                 theCurrentFocusOfThisParticularWebview,
                 valueAsArray,
