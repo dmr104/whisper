@@ -353,6 +353,15 @@ export function activate(context: vscode.ExtensionContext){
 
             // Additional code here.  Necessary for our User Experience
             webviewManager.aWebviewIsCurrentlyInFocus = false;
+
+            // We need to reset the following variable in order to prevent a bug whereby 
+            // when the TextEditor is reopened from a blank workspace, if this variable is still
+            // retaining its old value then the wrapper to doProceed fires, causing doProceed to 
+            // set erroneously the the belief that a webview is currently in focus, which is not the 
+            // case at all
+            webviewManager.eitherCreateOrShowWebviewOrSplitWebviewEventData = undefined;
+
+            console.log("webviewManager.eitherCreateOrShowWebviewOrSplitWebviewEventData is ", webviewManager.eitherCreateOrShowWebviewOrSplitWebviewEventData);
         }
     });
 
@@ -711,9 +720,11 @@ export function activate(context: vscode.ExtensionContext){
         
         // Obtain the ACTIVE webviewPanel
         let gottenArray: [string, vscode.Webview, vscode.WebviewPanel] | undefined;
-        gottenArray = webviewManager.activeWebviewForDocument.get(webviewManager.currentActiveDocumentUriString);
+        const myObject = webviewManager.handlerOnDidChangeViewStateSavedObjectOfSplitWebview_B_Or_C;
+        gottenArray = myObject.valueAsArray;
+        // gottenArray = webviewManager.activeWebviewForDocument.get(webviewManager.currentActiveDocumentUriString);
         
-        // We need to obtain ACTIVE uniqueViewTypeId.
+        // We need to obtain the ACTIVE uniqueViewTypeId.
         let uniqueViewTypeId: string;
         // We need to obtain the ACTIVE webview
         let webView: vscode.Webview | undefined;

@@ -4,6 +4,15 @@ export type ReturnValue = { uniqueViewTypeId: string, panel: vscode.WebviewPanel
 
 type myMap = Map<string, Set<[string, vscode.WebviewPanel]>>
 
+interface HandlerObject {
+        webviewType: string,
+        theCurrentFocusOfThisParticularWebview: boolean,
+        valueAsArray: [string, vscode.WebviewPanel["webview"], vscode.WebviewPanel],
+        webviewIsVisible: boolean,
+        foundKey: string | null
+    }
+
+
 export class WebviewManager implements vscode.Disposable {
     // WE HERE DEAL WITH THE PREVENTION TILL A RACE CONDITION BETWEEN THE INVOCATION OF THE EVENT LISTENER AS 
     // eventListenerDisposable001 WHICH SETS THE VARIABLE AS transientActiveDocumentUriString AND THAT OF THE 
@@ -211,7 +220,7 @@ export class WebviewManager implements vscode.Disposable {
     // function as doProceedToRunTheLogicWithinOnDidChangeViewState() is passed this same argument via the wrapper 
     // function as attemptTheOnDidChangeViewStateLogic().
 
-    public handlerOnDidChangeViewStateSavedObjectOfSplitWebview_B_Or_C!: object;
+    public handlerOnDidChangeViewStateSavedObjectOfSplitWebview_B_Or_C!: HandlerObject;
 
     public attemptTheOnDidChangeViewStateLogic(){
         if (!this.handlerEventListenerDisposable001Output_A || !this.eitherCreateOrShowWebviewOrSplitWebviewEventData){
@@ -542,63 +551,68 @@ export class WebviewManager implements vscode.Disposable {
             
             // Observe the following table of what fires when:
 
-            // type_of_trans    | TE_fired  | create    | split | wrapper   | doProceed |
-            // -----------------+-----------+-----------+-------+-----------+-----------+
-            // TE -> create     | 1         |           |       |           |           |
-            // create -> split  |           | 1         |       | 2         | 3         |
-            // split -> split   |           |           | 1     |           |           |
-            // split => create      ................  is blocked ...................
-            // split => TE      | 2         |           | 1     | 3         | 4         |
-            // TE => split      | 1         |           | 2     | 3         | 4         |
-            // TE => create     | 1         | 2         |       | 3         | 4         |
-            // create => TE     | 2         | 1         |       | 3         | 4         |
-            // TE -> create     | 1         | 2         |       | 3         | 4         |
-            // TE -> split          ...............   is blocked ...................
-            // create => split  |           | 1         | 2     |           |           |
-            // split => create  |           | 2         | 1     |           |           |
+            // type_of_trans    | TE_fired  | create    | split | oDCreate  | oDSplit   | wrapper   | doProceed |
+            // -----------------+-----------+-----------+-------+-----------+-----------+-----------+-----------|
+            // TE -> createCr   | 2         | 1         |       |           |           |           |           |
+            // create => TE     | 4         |           |       | 1         |           | 2         | 3         |
+            // TE => create     | 1         |           |       | 2         |           | 3         | 4         |
+            // create -> split  |           |           | 1     | 2         |           |           |           |
+            // split => TE      | 2         |           |       |           | 1         | 3         | 4         |
+            // TE => split      | 1         |           |       |           | 2         | 3         | 4         |
+            // split -> split   |           |           | 1     |           | 2         |           |           |
+            // split => create  |           |           |       | 2         | 1         |           |           |     
+            // create => split  |           |           |       | 1         | 2         |           |           |
+            // TE -> createSh   | 1         |           |       | 2         |           | 3         | 4         |
+            // split -> create      ............... is blocked ...................
+            // TE -> split          ............... is blocked ...................
+            // create -> create     ............... is blocked ...................
 
             // ***** TABLE KEY ******
             // TE -> create means from a TextEditor we invoked the command as whisperedit.createOrShowWebview.
             // TE => split means from a TextEditor we shifted the focus from this TE to a webview which had been birther by splitWebview
+            // TE -> createCr means that a webviewManager.createOrShow is invoked on textEditor resulting in a create
+            // TE -> createSh means that a webviewManager.createOrShow is invoked on textEditor resulting in a show
             // TE_fired = eventListenerDisposable001
-            // create = the command as whisperedit.createOrShowWebview
-            // split = the command as whisperedit.splitWebview
+            // create = the command as webviewManager.createOrShowWebview
+            // split = the command as webviewManager.splitWebview
+            // oDCreate = the event Listener as .onDidChangeViewState from within webviewManager.createOrShowWebview
+            // oDSplit = the event Listener as .onDidChangeViewState from within webviewManager.splitWebview
             // wrapper = the command as attemptTheOnDidChangeViewStateLogic
             // doProceed = the command as doProceedToRunTheLogicWithinOnDidChangeViewState
 
-            // From the above table we can see that doProceed fires within 6 eventualities:
-            // 1. create -> split 
-            // 2. split => TE 
-            // 3. TE => split
-            // 4. TE => create
-            // 5. create => TE
-            // 6. TE -> create
+            // From the above table we can see that doProceed fires within 5 eventualities:
+            // 1. create => TE
+            // 2. TE => create
+            // 3. split => TE 
+            // 4. TE => split
+            // 5. TE -> createSh
 
-            // Two of these eventualities involve a command being invoked; and the other four 
-            // involve shifts of focus from one pane to another.
+            // None of these eventualities involve a webview panel being birthed, and all 5 of these 
+            // eventualities involve shifts of focus either from a webpanel to a textEditor, or from a 
+            // textEditor to a webpanel.
             console.log("anchor2");
         
             
         if (theCurrentFocusOfThisParticularWebview){
             // This condition is true in the eventualities when:
-            // 3. TE => split
-            // Here, we are moving focus away from the textEditor, to the webview which had been birthed by 
-            // splitWebview. So in this case, we want that as the webview is gaining focus that 
+            // 2. TE => create
+            // Here, we are moving focus away from the textEditor to the webview which had been birthed by 
+            // createOrShowWebview. So in this case, we want that as the webview is gaining focus that 
             this.aWebviewIsCurrentlyInFocus = webviewIsVisible; // webviewIsVisible should be as true at this stage
-            // In addition to this, as we are now returning to a webview which had been birthed by 
-            // splitWebview from another a textEditor, we need to update the following record of the 
+            // In addition to this, as we are now returning to the webview which had been birthed by 
+            // createOrShowWebview from another a textEditor, we need to update the following record of the 
             // active webview by this eventuality that this particular webview, which had been birthed by a 
-            // splitwebview, becomes into focus
+            // createOrShowWebview, becomes into focus
             if (foundKey){
                 this.activeWebviewForDocument.set(foundKey, valueAsArray);
             } else {
                 vscode.window.showErrorMessage("the key corresponding to the name of this webview cannot be found within the Map as documentWebviews when theCurrentFocusOfThisParticularWebview has the value as :", theCurrentFocusOfThisParticularWebview);
             }
 
-            // 4. TE => create
+            // 4. TE => split
             // The same reasoning also applies 
 
-            // 6. TE -> create
+            // 6. TE => createSh
             // As we are coming away from a textEditor, moving focus to a webview which had previously 
             // been created by createOrShow webview, the same reasoning applies that as the webview is 
             // gaining focus, we set the same variables than above as the same values.                
@@ -607,21 +621,26 @@ export class WebviewManager implements vscode.Disposable {
             // FROM A CORRESPONDING TEXT EDITOR. 
 
         } else { // theCurrentFocusOfThisParticularWebview === false within eventualities:
-            // // 1. create -> split 
+            // // 1. create => TE 
             // We need to set aWebviewIsCurrentlyInFocus to be false in this eventuality because we are moving away 
-            // from a webview to a webview. What we are coming away from is the webview created by createOrShowWebview, 
-            // and so this variable ought to be set false. 
+            // from a webview to a textEditor. What we are coming away from is the webview created by createOrShowWebview, 
+            // and so the following variable ought to be set false. 
             this.aWebviewIsCurrentlyInFocus = webviewIsVisible; // webviewIsVisible should be false at this stage
 
-            // 2. split => TE
+            // 3. split => TE 
             // As here, we are moving away from the webview we set the same variable false. 
-            
-            // 5. create => TE, likewise
 
             // IN ALL THESE EVENTUALITIES WITHIN THIS CLAUSE, THE USER HAS DEPARTED FROM A PARTICULAR 
-            // WEBVIEW WHICH HAD BEEN BIRTHED BY SPLITVIEW.
-
-        }    
+            // WEBVIEW WHICH HAD EITHER BEEN BIRTHED BY CREATEORSHOWWEBVIEW OR BY SPLITVIEW, TO A TEXTEDITOR.
+        } 
+        // Setting the following variable to undefined leads to consistent logical behaviour 
+        // when we have more than one bunch of grapes open. Without it, an onDidChangeViewState on either
+        // createOrShowWebview, or splitWebview can set this variable, leading to an automatic invocation 
+        // til attemptTheOnDidChangeViewStateLogic by eventListenerDisposable001 
+        // (vscode.window.onDidChangeActiveTextEditor), which does no longer fail when it ought as both
+        // this.handlerEventListenerDisposable001Output_A and 
+        // this.eitherCreateOrShowWebviewOrSplitWebviewEventData are set
+        this.eitherCreateOrShowWebviewOrSplitWebviewEventData = undefined;
     };
 
     public splitWebview(viewType: string, title: string, context: vscode.ExtensionContext): { WvIdTo: string, panelTo: vscode.WebviewPanel | undefined } {

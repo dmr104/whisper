@@ -43,10 +43,16 @@ let myMainJsonDataRecord = mainJsonDataRecord.text.replace(/\u003c\u200c/g, '&lt
 myMainJsonDataRecord = myMainJsonDataRecord.replace(/(\s+)(?:<)+(\s+)/g, '$1&lt;$2'); // for "some < stuff"
 ```
 
-#### A major refactoring of the function `applyFormat` within `subtitles.js` has occurred. It occurred to me that the originally code was poorly designed and indeed prone to glitches as it was a buggy implementation.  This was because I did not interact with the DOM very effectively, focusing indeed upon the proof of concept of interacting with the vscode API backend.  The UI of where a user makes selections in the document is now much improved, and the code is readable logically. I am talking about the `subtitles.js` file. 
+#### A major refactoring of the function `applyFormat` within `subtitles.js` has occurred. It occurred to me that the original code was poorly designed, and indeed prone to glitches as it was a buggy implementation.  This was because I did not interact with the DOM very effectively, focusing indeed upon the proof of concept of interacting with the vscode API backend.  The UI of where a user makes selections in the document is now much improved, and the code is readable logically. I am talking about the `subtitles.js` file. 
 
 #### NEW FEATURE ALERT!!!
 
-### I have added the `scrub` button so that you can remove (srub) all the inline formatting within a given div, without having to go through all of the undo history.  Good idea, this was, of mine.  
+### I have added the `scrub` button so that you can remove (srub) all the inline formatting within a given div, without having to go through all of the undo history.  Good idea, this was, of mine.
+
+#### I have completely refactored the codebase entirely, both by the user interface within the file as "subtitles.js" and also parts of the backend, by a total revamp of "webviewManager.ts" ; this refactoring has been a full-time job for 4 week solidly. 
+
+#### The only "feature" (UI bug) I cannot eliminate is when you double-click upon a word in the webview and make it bold, and then want to alter the beginning of the next word in a non-bold way, the bold will extend over the space boundary to the beginning of the next word.  The way the user can avoid this problem is by manually selecting the original word to avoid the space between.  This way, by not double-clicking, the objective as to not alter the beginning of the next word in a non-bold way can be achieved.
+
+#### The UX is now debugged and vastly improved. The user truly can have open 2 or more bunches of textEditors (at the centre of each bunch), each with its associated open webviews (grapes). The exportToAllFormats now DOES save from whatever webview is currently in focus, updating, of course, the specific textEditor at the centre of its bunch. 
 
 # The project now appears to be of production-ready quality.  Okay.  Let's rock and roll.
