@@ -67,17 +67,9 @@
 				processButtonClick(message.command);
 			}
 			if (message.segment){
-				if (globalDebugModeSet) {
-					console.log('myText to addSegmentToSplurge from addEventListener is :', message.segment);
-					console.log('id to addSegmentToSplurge from addEventListener is :', message.id);
-				}
 				addSegmentToSplurge(message.segment, message.id	);
 			}
 			if (message.segmentFromJson){
-				if (globalDebugModeSet) {
-					console.log('myText to addSegmentToSplurge from message.segmentFromJson is :', message.segmentFromJson);
-					console.log('id to addSegmentToSplurge from message.segmentFromJson is :', message.id);
-				}
 				addSegmentToSplurge(message.segmentFromJson, message.id);
 			}
 			// The following is used by the exportAllFormats command
@@ -107,9 +99,6 @@
 			if (message.postDataFromExtension === 'grabbedWholeSplurge') {
 				let myGrabbedSplurge = document.getElementById('splurge');
 				if (myGrabbedSplurge) {
-					if (globalDebugModeSet){
-						console.log('myGrabbedSplurge from postDataFromExtension eventListener', myGrabbedSplurge);
-					}
 					// populate the splurge from the extension to the webview
 					myGrabbedSplurge.innerHTML = message.data;
 					console.log('undoStackContent is :', message.receivedUndoStackContent);
@@ -166,23 +155,6 @@
 		}, true);
 		
 		splurgeContainer.addEventListener('click', (event) => {
-			const testing = true;
-	
-			if (testing) {
-				let selection = window.getSelection();
-				console.log('prior to process mouse click :', {
-					detail: event.detail,
-					clickCount: event.detail,
-					text: selection.toString(),
-					anchorNode: selection.anchorNode,
-					anchorOffset: selection.anchorOffset,
-					focusNode: selection.focusNode,
-					focusOffset: selection.focusOffset,
-					rangeCount: selection.rangeCount,
-					id: event.target.id,
-					target: event.target
-				});
-
 			if (event.target.id !== "splurge") {
 					if (event.target.className === "segment"){
 						processMouseClick(event.target);
@@ -190,7 +162,6 @@
 						processMouseClick(event.target.parentElement);
 					}
 				}
-			}
 		}, true);
 	});	
 
@@ -218,11 +189,11 @@
 		// to the grabbed blob occurs.  The preceeding state is passed within the objectToAddOptionallyToUndoStack
 		// parameter, and the most updated blob id is passed within the paramter as dynamicallyGrabbedBlobFromDOM.
 		if (mutationToReceivingUndoStack === 'addObjectToUndoStack' || mutationToReceivingUndoStack === 'removeObjectFromUndoStack') {
-		} else {
-			console.log("Argument error from updateToExtUponSignificantChangeToBlob.  1st arg received was :", mutationToReceivingUndoStack);
+			} else {
+				console.log("Argument error from updateToExtUponSignificantChangeToBlob.  1st arg received was :", mutationToReceivingUndoStack);
 		}
 
-		console.log('dynamicallyGrabbedBlobFromDOM from updateToExtUponSignificantChangeToBlob is :', dynamicallyGrabbedBlobFromDOM);
+		// console.log('dynamicallyGrabbedBlobFromDOM from updateToExtUponSignificantChangeToBlob is :', dynamicallyGrabbedBlobFromDOM);
 		// We pass two fields of information from the webview to the extension.
 		if (dynamicallyGrabbedBlobFromDOM.id) {
 				vscode.postMessage({ 
@@ -282,8 +253,8 @@
 		// range object for also, is to find out what text the user has highlighted, for cursor (caret) 
 		// manipulation, and restoration upon the use to the button as undo. Think of this as a surgeon using a
 		// scalpel, in comparison to a tree-surgeon using a chainsaw.  We won't, incidentally, utilize the 
-		// variable as globalStoredDivIdOfBlob for manipulating DOM elements because the chainsaw breaks the UI.  That's good
-		// to know, isn't it?
+		// variable as globalStoredDivIdOfBlob for manipulating DOM elements because the chainsaw breaks the UI.  
+		// That's good to know, isn't it?
 		const i = 0;
 		
 		const familyOfNodes = ranges[i].commonAncestorContainer.parentNode.childNodes;
@@ -384,7 +355,7 @@
 			// Make sure that the update to the DOM is transmitted from webview to extension every time we 
 			// invoke this command.
 			updateToExtUponSignificantChangeToBlob('addObjectToUndoStack', myObjectToPushToUndoStack, dynamicallyGrabbedBlob);
-			console.log('undoStack from applyFormat is :', undoStack); 
+			// console.log('undoStack from applyFormat is :', undoStack); 
 		}		
 	}
 
@@ -416,27 +387,6 @@
 	};
 
 	const processMouseClick = function (target) {	 
-		// let target = target.target;
-		
-		const testing = true;
-		
-		if (testing) {
-			let selection = window.getSelection();
-			console.log('from process mouse click :', {
-				detail: target.detail,
-				clickCount: target.detail,
-				text: selection.toString(),
-				anchorNode: selection.anchorNode,
-				anchorOffset: selection.anchorOffset,
-				focusNode: selection.focusNode,
-				focusOffset: selection.focusOffset,
-				rangeCount: selection.rangeCount,
-				id: target.id,
-				target: target.target
-			});
-
-		}
-
 		// globalClickBlobId is global, as is globalLastGrabbedBlobFromDOM which being a string is passed by value.
 		// We can use this fact to reconstruct an HTMLELement in the function updatetoExtUponSignificantChangeToBlob.
 
@@ -548,14 +498,14 @@
 					// Now update the global variable as globalStoredDivIdOfBlob in order to perform this test the next time
 					globalStoredDivIdOfBlob = localInputDivIdOfBlob;
 		
-					console.log('undoStack from processInput special case is :', undoStack);
+					// console.log('undoStack from processInput special case is :', undoStack);
 					return;
 
 				} else { // theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === false
 					
 					// The following occurs upon the scenario whereby the undoStack is empty, and the previous 
 					// event had been the Undo Button press
-					console.log("this is the business when undoStack.length is :", undoStack.length,  "theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement :", theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement);
+					// console.log("this is the business when undoStack.length is :", undoStack.length,  "theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement :", theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement);
 
 					// Make sure that we record the state prior that this keyboard input on to our undoStack
 					undoStack.push({
@@ -754,7 +704,7 @@
 		if (mostRecentFromStack){
 			updateToExtUponSignificantChangeToBlob('removeObjectFromUndoStack', mostRecentFromStack, grabbedBlobByIdFromDOM);
 		}
-		console.log('undoStack from processOnUndoButton is :', undoStack);
+		// console.log('undoStack from processOnUndoButton is :', undoStack);
 	}
 
 	function performUndoEventFormat (mostRecentFromUndoStack, grabbedBlobByIdFromDOM) {
@@ -762,7 +712,7 @@
 		
 			// The following replaces a [textNode, tagElement, textNode] by a conglomerated textNode called newlyCreatedTotalTextNode 
 			const whichCurrentNode = mostRecentFromUndoStack.cursor.middleNewNodes;
-			console.log('grabbedBlobByIdFromDOM.childNodes are ', grabbedBlobByIdFromDOM.childNodes);
+			// console.log('grabbedBlobByIdFromDOM.childNodes are ', grabbedBlobByIdFromDOM.childNodes);
 			const keptFormerText = grabbedBlobByIdFromDOM.childNodes[whichCurrentNode - 1].textContent;
 			const keptInnerTextContent = grabbedBlobByIdFromDOM.childNodes[whichCurrentNode].textContent;
 			const keptLatterText = grabbedBlobByIdFromDOM.childNodes[whichCurrentNode + 1].textContent;
@@ -771,7 +721,7 @@
 			nodeToBeReplaced.replaceWith(newlyCreatedTotalTextNode);
 			grabbedBlobByIdFromDOM.childNodes[whichCurrentNode].remove();
 			grabbedBlobByIdFromDOM.childNodes[whichCurrentNode].remove();
-			console.log('From performUndoEventFormat grabbedBlobByIdFromDOM after it being updated is: ', newlyCreatedTotalTextNode);
+			// console.log('From performUndoEventFormat grabbedBlobByIdFromDOM after it being updated is: ', newlyCreatedTotalTextNode);
 
 			// Call restoreCursor to which function we pass the grabbed DOM element as div
 			restoreCursorFromPerformUndoEventFormat(mostRecentFromUndoStack, grabbedBlobByIdFromDOM, newlyCreatedTotalTextNode);
@@ -802,9 +752,9 @@
 
 			grabbedBlobByIdFromDOM.innerHTML = mostRecentItemFromStack.blobHTML;
 
-			console.log('document.getElementById(mostRecentItemFromStack.id).childNodes from performUndoEventTextChange AFTER innerHTML operations', document.getElementById(mostRecentItemFromStack.id).childNodes);
-			console.log('mostRecentItemFromStack.blobHTML.length is ', mostRecentItemFromStack.blobHTML.length);
-			console.log('mostRecentItemFromStack.blobHTML is ', mostRecentItemFromStack.blobHTML);
+			// console.log('document.getElementById(mostRecentItemFromStack.id).childNodes from performUndoEventTextChange AFTER innerHTML operations', document.getElementById(mostRecentItemFromStack.id).childNodes);
+			// console.log('mostRecentItemFromStack.blobHTML.length is ', mostRecentItemFromStack.blobHTML.length);
+			// console.log('mostRecentItemFromStack.blobHTML is ', mostRecentItemFromStack.blobHTML);
 
 			requestAnimationFrame(() => {
 				grabbedBlobByIdFromDOM.focus();
@@ -835,7 +785,7 @@
 
 			const theGrabbedBlobFromDOM = splurgeContainer.children[globalClickBlobId];
 
-			console.log('the grabbed child from scrubTheBlob is:', theGrabbedBlobFromDOM);
+			// console.log('the grabbed child from scrubTheBlob is:', theGrabbedBlobFromDOM);
 			const thePriorInnerHTML = theGrabbedBlobFromDOM.innerHTML;
 			// console.log('theHTML prior is:', theInnerHTML);
 			const thePriorTextContent = theGrabbedBlobFromDOM.textContent;

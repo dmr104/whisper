@@ -56,7 +56,10 @@ This extension contributes the following commands:
 
 * I decided upon a fixed decimal place for the data in the output tsv file as there are 1000 milliseconds in one second.
 
-* Occasionally, in the console, I receive a warning about maximum eventListeners of 10 being exceeded in the extension host environment. I am unable to figure out reliably how this warning is triggered but it is only an occasional warning. It does not worry me too much.  I have used 10 eventListeners in subtitles.js, and 2 in activity_panel.js, and 1 in explorer.js, totalling 11.
+* On Windows (as this is what I have tested this on). if you double click on a word within a blob (text element within webview) too fast, 
+the UI will glitch, highlighting the first blob in the splurge (all of the blobs in a sequential order). This appears to be a bug within the how the vscode API interacts with the underlying operating system.  There is nothing I can do about it within the DOM.  I have tried filtering out double clicks for special processing, but it does not eliminate this bug.
+
+* Although this is not an issue, beware that if you reload webview or reload window without saving first you will lose your most recent unsaved edits. 
 
 ## Release Notes
 

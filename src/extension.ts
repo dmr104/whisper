@@ -4,7 +4,6 @@ import { SubtitlesWebviewViewProvider } from './subtitlesWebviewViewProvider';
 import { WebviewManager, ReturnValue } from './webviewManager';
 import { ActivityWebviewViewProvider } from './activitybarWebviewViewProvider';
 import { WhisperFormatter } from './outputFileFormatter';
-import { unescape } from 'querystring';
 
 export function activate(context: vscode.ExtensionContext){
     // I hope this makes sense to the reader. I am cogitating in a Victorian dialect of English called Cumberland whereby 
