@@ -6,6 +6,29 @@ import { ActivityWebviewViewProvider } from './activitybarWebviewViewProvider';
 import { WhisperFormatter } from './outputFileFormatter';
 
 export function activate(context: vscode.ExtensionContext){
+    const diagnostics = [
+        `WhisperEdit activated`,
+        `VS Code version: ${vscode.version}`,
+        `Node.js version: ${process.version}`,
+        `Node ABI: ${process.versions.modules}`,
+        `Electron version: ${process.versions.electron ?? 'N/A'}`,
+        `V8 version: ${process.versions.v8}`,
+        `Executable: ${process.execPath}`,
+        `Application root: ${vscode.env.appRoot}`,
+        `Extension path: ${context.extensionPath}`,
+        `Extension mode: ${context.extensionMode}`
+    ].join('\n');
+
+    void vscode.window.showInformationMessage(diagnostics);
+    
+    console.log('VS Code:', vscode.version);
+    console.log('Node version:', process.version);
+    console.log('Node ABI:', process.versions.modules);
+    console.log('V8:', process.versions.v8);
+    console.log('Electron:', process.versions.electron);
+    console.log('Executable:', process.execPath);
+    console.log('Arguments:', process.argv);
+    console.log('Application root:', vscode.env.appRoot);
     // I hope this makes sense to the reader. I am cogitating in a Victorian dialect of English called Cumberland whereby 
     // the grammatical rules of this form of English are very different than that which is spoke today.
 

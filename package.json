@@ -14,17 +14,22 @@
     "email": "battleaxe.firebrand@gmail.com"
   },
   "repository": {
-  "type": "git",
-  "url": "https://github.com/dmr104/whisper"
+    "type": "git",
+    "url": "https://github.com/dmr104/whisper"
   },
   "homepage": "https://booglies.co.uk",
   "funding": {
     "type": "individual",
     "url": "https://dmr104.github.io/skellington/"
   },
-  "author": { "name": "David Roderick", "email": "battleaxe.firebrand@gmail.com", "url": "https://dmr104.github.io/skellington/"},  
+  "author": {
+    "name": "David Roderick",
+    "email": "battleaxe.firebrand@gmail.com",
+    "url": "https://dmr104.github.io/skellington/"
+  },
   "categories": [
-    "Other", "Visualization"
+    "Other",
+    "Visualization"
   ],
   "sponsor": {
     "url": "https://dmr104.github.io/skellington/"
@@ -32,12 +37,21 @@
   "qna": "marketplace",
   "icon": "media/rivers_icon_menu_256.png",
   "galleryBanner": {
-  "color": "#C80000",
-  "theme": "dark"
+    "color": "#C80000",
+    "theme": "dark"
   },
-  "keywords": ["OpenAI", "whisper", "json", "vtt", "srt", "tsv", "export", "html", "txt"],
-  "activationEvents":  [
+  "keywords": [
+    "OpenAI",
+    "whisper",
+    "json",
+    "vtt",
+    "srt",
+    "tsv",
+    "export",
+    "html",
+    "txt"
   ],
+  "activationEvents": [],
   "main": "./out/extension.js",
   "contributes": {
     "configuration": {
@@ -112,27 +126,37 @@
       {
         "key": "Alt+b",
         "command": "whisperedit.triggerButtonClick",
-        "args": { "command": "boldButtonClick" }
+        "args": {
+          "command": "boldButtonClick"
+        }
       },
       {
         "key": "Alt+i",
         "command": "whisperedit.triggerButtonClick",
-        "args": { "command": "italicButtonClick" }
+        "args": {
+          "command": "italicButtonClick"
+        }
       },
       {
         "key": "Alt+u",
         "command": "whisperedit.triggerButtonClick",
-        "args": { "command": "underlineButtonClick" }
+        "args": {
+          "command": "underlineButtonClick"
+        }
       },
       {
         "key": "Alt+o",
         "command": "whisperedit.triggerButtonClick",
-        "args": { "command": "undoButtonClick" }
+        "args": {
+          "command": "undoButtonClick"
+        }
       },
       {
         "key": "Alt+m",
         "command": "whisperedit.triggerButtonClick",
-        "args": { "command": "performScrubTheBlob" }
+        "args": {
+          "command": "performScrubTheBlob"
+        }
       }
     ]
   },
@@ -142,17 +166,19 @@
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "lint": "eslint src",
-    "test": "vscode-test"
+    "test": "vscode-test",
+    "launch:manual1": "node scripts/launch-vscode-1.99.mjs",
+    "launch:manual2": "node scripts/launch-vscode-1.143.mjs"
   },
   "devDependencies": {
-    "@types/vscode": "^1.99.0",
     "@types/mocha": "^10.0.10",
     "@types/node": "20.x",
-    "@typescript-eslint/eslint-plugin": "^8.28.0",
-    "@typescript-eslint/parser": "^8.28.0",
-    "eslint": "^9.23.0",
-    "typescript": "^5.8.2",
-    "@vscode/test-cli": "^0.0.10",
-    "@vscode/test-electron": "^2.4.1"
+    "@types/vscode": "^1.99.0",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
+    "@vscode/test-cli": "^0.0.16",
+    "@vscode/test-electron": "^4.0.0",
+    "eslint": "^9.39.5",
+    "typescript": "^5.8.2"
   }
 }
