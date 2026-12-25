@@ -56,7 +56,7 @@ This extension contributes the following commands:
 
 * I decided upon a fixed decimal place for the data in the output tsv file as there are 1000 milliseconds in one second.
 
-* Occasionally, in the console, I receive a warning about maximum eventListeners of 10 being exceeded in the extension host environment. I am unable to figure out reliably how this warning is triggered but it is only an occasional warning. It does not worry me too much.  I have used 8 eventListeners in subtitles.js, and 2 in activity_panel.js, and 1 in explorer.js, totalling 11.
+* Occasionally, in the console, I receive a warning about maximum eventListeners of 10 being exceeded in the extension host environment. I am unable to figure out reliably how this warning is triggered but it is only an occasional warning. It does not worry me too much.  I have used 10 eventListeners in subtitles.js, and 2 in activity_panel.js, and 1 in explorer.js, totalling 11.
 
 ## Release Notes
 

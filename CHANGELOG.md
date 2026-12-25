@@ -6,7 +6,7 @@ All notable changes to the "whisperedit" extension will be documented in this fi
 
 I have not included unit tests or integration tests.
 
-## 2. Bug fixes and feature update in 2.0.0, November 2026
+## 2. Bug fixes and feature update in 2.0.0, December 2026
 
 ### There was a minor but significant bug whereby html characters such as "$nbsp;" got written into the data that the extension was outputting.  This bug remained in existence until now. It is now fixed, and hopefully other html characters, such as "$gt;" should not appear in the data output neither.
 
@@ -47,7 +47,9 @@ myMainJsonDataRecord = myMainJsonDataRecord.replace(/(\s+)(?:<)+(\s+)/g, '$1&lt;
 
 #### NEW FEATURE ALERT!!!
 
-### I have added the `scrub` button so that you can remove (srub) all the inline formatting within a given div, without having to go through all of the undo history.  Good idea, this was, of mine.
+### I have added the `scrub` button so that you can remove (srub) all the inline formatting within a given div, without having to go through all of the undo history.  
+
+Good idea, this was, of mine.  This `scrub` button will also eradicate the `<br>` elements from the ground truth of the segments within the JSON file, although you can probably get a similar effect by using the delete key.
 
 #### I have completely refactored the codebase entirely, both by the user interface within the file as "subtitles.js" and also parts of the backend, by a total revamp of "webviewManager.ts" ; this refactoring has been a full-time job for 4 week solidly. 
 
@@ -56,3 +58,8 @@ myMainJsonDataRecord = myMainJsonDataRecord.replace(/(\s+)(?:<)+(\s+)/g, '$1&lt;
 #### The UX is now debugged and vastly improved. The user truly can have open 2 or more bunches of textEditors (at the centre of each bunch), each with its associated open webviews (grapes). The exportToAllFormats now DOES save from whatever webview is currently in focus, updating, of course, the specific textEditor at the centre of its bunch. 
 
 # The project now appears to be of production-ready quality.  Okay.  Let's rock and roll.
+
+# Codicil to all this.  
+Upon my own investigations I have discovered, it is possible to create a whisper file output which has missing segment, with a missing id field.  This extension assumes and relies upon there being a consecutive numbering of id segments, so beware.  
+
+Also be aware that the ground truth is always within the segments fields of the output spat out from OpenAI Whisper. It is not within the main text field, but within the text field of each segment.  The webview will populate both the main text field and the JSON segments.  So, if you need to change something within the JSON, make sure that all your erstwhile webviews pertaining to this JSON file have all been closed, make the necessary changes to the JSON segments, and then save this JSON file within this textEditor, and the issue the createOrShowWebview command to read from these JSON segments to populate the initial webview. This procedure is quite delicate, and if you are not careful you may lose data in a circular direction, if, say, you made a change to the textEditor when a webview pertaining to it was open.  This change to the ground truth would not be reflected into the initial webview, nor any of the others, unless an initial webview is initially opened from this textEditor, which _does_ imply that there are not pertaining webviews already open at this time.  

@@ -200,10 +200,10 @@ export class WebviewManager implements vscode.Disposable {
     // eventListenerDisposable001.
 
     // However, IF, at this point (prior than the invocation of eventListenerDisposable001), 
-    // an invocation til onDidChangeViewState_B (within createOrShowWebview) or onDidChangeViewState_C (within 
+    // an invocation til' onDidChangeViewState_B (within createOrShowWebview) or onDidChangeViewState_C (within 
     // splitWebview) HAS NOT already occurred, then the processing til the chain of events from eventListenerDisposable001 
-    // (function A) will cease, leaving the processing till the events of onDidChangeViewState_B or the processing till 
-    // the events of onDidChangeViewState_B as the remaining pathway to proceed.
+    // (function A) will cease, leaving the processing till the events of onDidChangeViewState_B, or the processing till 
+    // the events of onDidChangeViewState_B, as the remaining pathway to proceed.
     public eitherCreateOrShowWebviewOrSplitWebviewEventData: { 
         source: 'handlerOnDidChangeViewStateEventDataOfSplitWebview' | 'handlerOnDidChangeViewStateEventDataOfCreateOrShowWebview', 
         event: vscode.WebviewPanelOnDidChangeViewStateEvent } | undefined; 
@@ -644,14 +644,6 @@ export class WebviewManager implements vscode.Disposable {
             // IN ALL THESE EVENTUALITIES WITHIN THIS CLAUSE, THE USER HAS DEPARTED FROM A PARTICULAR 
             // WEBVIEW WHICH HAD EITHER BEEN BIRTHED BY CREATEORSHOWWEBVIEW OR BY SPLITVIEW, TO A TEXTEDITOR.
         } 
-        // Setting the following variable to undefined leads to consistent logical behaviour 
-        // when we have more than one bunch of grapes open. Without it, an onDidChangeViewState on either
-        // createOrShowWebview, or splitWebview can set this variable, leading to an automatic invocation 
-        // til attemptTheOnDidChangeViewStateLogic by eventListenerDisposable001 
-        // (vscode.window.onDidChangeActiveTextEditor), which does no longer fail when it ought as both
-        // this.handlerEventListenerDisposable001Output_A and 
-        // this.eitherCreateOrShowWebviewOrSplitWebviewEventData are set
-        //this.eitherCreateOrShowWebviewOrSplitWebviewEventData = undefined;
     };
 
     public splitWebview(viewType: string, title: string, context: vscode.ExtensionContext): { WvIdTo: string, panelTo: vscode.WebviewPanel | undefined } {

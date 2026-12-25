@@ -16,8 +16,8 @@ type Segment = {
 
 type WhisperOutput = {
     text: string;
-    language: string;
     segments: Segment[]
+    language: string;
 }
 
 export class SubtitlesPanel {

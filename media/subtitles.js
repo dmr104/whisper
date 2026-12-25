@@ -155,41 +155,6 @@
 			}
 		}, true);
 	
-		// window.addEventListener ('message', event => { 
-		// 	const message = event.data;
-			
-		// }, true);
-
-		// window.addEventListener ('message', event => { 
-		// 	const message = event.data;
-			
-		// }, true);		
-	
-		// window.addEventListener ('message', event => { 
-		// 	const message = event.data;
-		// 	if (message.getDataFromDOM === 'grabWholeSplurgeFromWebview'){
-		// 		const currentSplurgeElement = document.getElementById('splurge');
-		// 		if (currentSplurgeElement) {
-		// 			// Posting from webview to extension after having received the trigger from the extension
-		// 				vscode.postMessage({ type: 'gotWholeSplurgeFromDOM', data: currentSplurgeElement.innerHTML});
-		// 			} else {
-		// 				console.log('Splurge element not found at the time of event.');
-		// 		}
-		// 	}		
-		// }, true);
-
-		// window.addEventListener('message', event => {
-		// 	// We are now in the process of broadcasting from one webview to many via the extension middleman
-		// 	const message = event.data;
-			
-		// }, true);
-		
-		// // The following is for receipt to the broadcast done to the webviews
-		// window.addEventListener('message', event => {
-		// 	const message = event.data;
-			
-		// }, true);
-
 		// The following event listener fires whenever a keyboard key is pressed.
 		splurgeContainer.addEventListener('input', (e) => {
 			if (e.target.className = "segment") {
@@ -201,8 +166,30 @@
 		}, true);
 		
 		splurgeContainer.addEventListener('click', (event) => {
-			if (event.target.id !== "splurge" && event.target.className === "segment") {
-				processMouseClick(event);
+			const testing = true;
+	
+			if (testing) {
+				let selection = window.getSelection();
+				console.log('prior to process mouse click :', {
+					detail: event.detail,
+					clickCount: event.detail,
+					text: selection.toString(),
+					anchorNode: selection.anchorNode,
+					anchorOffset: selection.anchorOffset,
+					focusNode: selection.focusNode,
+					focusOffset: selection.focusOffset,
+					rangeCount: selection.rangeCount,
+					id: event.target.id,
+					target: event.target
+				});
+
+			if (event.target.id !== "splurge") {
+					if (event.target.className === "segment"){
+						processMouseClick(event.target);
+					} else {
+						processMouseClick(event.target.parentElement);
+					}
+				}
 			}
 		}, true);
 	});	
@@ -369,11 +356,10 @@
 			function myFunc(dynBlobID) {
 				const anotherRestoreCursorApplyRange = document.createRange();
 				let linkedTextNode = ranges[i].startContainer.lastChild;
-				//children[dynamicallyGrabbedBlobID].childNodes[2];
 
-				const halfway = Math.ceil(linkedTextNode.textContent.length / 2);
-				const startOff = halfway;
-				const endOff = halfway;
+				const pos = 1;
+				const startOff = pos;
+				const endOff = pos;
 				anotherRestoreCursorApplyRange.setStart(linkedTextNode, startOff);
 				anotherRestoreCursorApplyRange.setEnd(linkedTextNode, endOff);
 
@@ -395,7 +381,7 @@
 			globalLastGrabbedBlobFromDOM.textContent = ranges[i].commonAncestorContainer.parentNode.childNodes[dynamicallyGrabbedBlobID].textContent;
 
 
-			// Make sure that the update to the DOM is transmitted from webview to extension ever time we 
+			// Make sure that the update to the DOM is transmitted from webview to extension every time we 
 			// invoke this command.
 			updateToExtUponSignificantChangeToBlob('addObjectToUndoStack', myObjectToPushToUndoStack, dynamicallyGrabbedBlob);
 			console.log('undoStack from applyFormat is :', undoStack); 
@@ -429,23 +415,24 @@
 		
 	};
 
-	const processMouseClick = function (event) {	 
-		let target = event.target;
+	const processMouseClick = function (target) {	 
+		// let target = target.target;
 		
 		const testing = true;
 		
 		if (testing) {
 			let selection = window.getSelection();
 			console.log('from process mouse click :', {
-				detail: event.detail,
-				clickCount: event.detail,
+				detail: target.detail,
+				clickCount: target.detail,
 				text: selection.toString(),
 				anchorNode: selection.anchorNode,
 				anchorOffset: selection.anchorOffset,
 				focusNode: selection.focusNode,
 				focusOffset: selection.focusOffset,
 				rangeCount: selection.rangeCount,
-				id: event.target.id
+				id: target.id,
+				target: target.target
 			});
 
 		}
@@ -458,7 +445,7 @@
 		// Here we store this global variable to persist it in the webview 
 		localStorage.setItem('globalClickBlobId', JSON.stringify(globalClickBlobId));
 
-		let localGrabbedBlobFromDom = document.getElementById(event.target.id);
+		let localGrabbedBlobFromDom = document.getElementById(target.id);
 		
 		// The globalLastGrabbedBlobFromDOM global varible is used to commmunicate information to the function as 
 		// updateToExtUponSignificantChangeToBlob and scrubTheBlob()
@@ -477,7 +464,7 @@
 			let myLocalGrabbedBlobFromDom = document.getElementById(localInputDivIdOfBlob);
 
 			// The following is required for if the sequence of events should be all within the same blob:  bold, then text-change,
-			// then scrubber, then another text change without changing the textfocus area; then to circumvent a subsquent Undo button
+			// then scrubber, then another text change without changing the textfocus area; then to circumvent a subsequent Undo button
 			// press eliminating both the textchanges in one swoop (which would not be the correct order of things), we store the text 
 			// change that we have rewinded until, upon the undoStack and continue with our processing hereafter.  
 			if (theLastButtonPress.wasA === 'scrubber' && myLocalGrabbedBlobFromDom.id === globalLastGrabbedBlobFromDOM.id) {
@@ -566,7 +553,8 @@
 
 				} else { // theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement === false
 					
-					// The following occurs upon the scenario whereby the undoStack is empty and the previous event had been the Undo Button press
+					// The following occurs upon the scenario whereby the undoStack is empty, and the previous 
+					// event had been the Undo Button press
 					console.log("this is the business when undoStack.length is :", undoStack.length,  "theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement :", theLastKnownEventToHaveOccurredUponTheUndoStack.wasAnIncrement);
 
 					// Make sure that we record the state prior that this keyboard input on to our undoStack
@@ -594,85 +582,86 @@
 					globalStoredDivIdOfBlob = localInputDivIdOfBlob;
 					return;
 				}
-			}
-			
-			// Otherwise/else undoStack is not empty, i.e. undoStack.length is 1 or greater.
-			// Condition upon whether the user has selected a new segment after inputting as many keys as she likes into the old one
-			if (globalStoredDivIdOfBlob === myLocalGrabbedBlobFromDom.id) {  // Match. 
-				// This is the case for when we typed 2 or more characters into an input box.
-					if (theLastButtonPress.wasA === 'format') {
-					console.log("last button format detected is yes.");
-					undoStack.push({
-						id: globalLastGrabbedBlobFromDOM.id,
-						blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
-						textContent: globalLastGrabbedBlobFromDOM.textContent
-						});
-						theLastButtonPress.wasA = 'keyboardInput';
-					}
 			} else {
-				// No match, i.e. we have moved to another box, or erstwhile in the previous postive case, we have continued typing 
-				// in towards the same box after a format button.  NOTE THAT THE FIRST TIME THROUGH THIS CONDITION FIRES BECAUSE THE 
-				// CONDITION ONLY BECOMES INVALIDATED AT THE END OF processInput() when 
-				// we do "globalStoredDivIdOfBlob = localInputDivIdOfBlob".
-				switch (theLastButtonPress.wasA) {
-					// The following is for if we did a format change prior and immediately followed it by an input keyboard event
-					// within the same blob, without having clicked upon the mouse anywhere
-					case 'format':
+				// Otherwise/else undoStack is not empty, i.e. undoStack.length is 1 or greater.
+				// Condition upon whether the user has selected a new segment after inputting as many keys as she likes into the old one
+				if (globalStoredDivIdOfBlob === myLocalGrabbedBlobFromDom.id) {  // Match. 
+					// This is the case for when we typed 2 or more characters into an input box.
+						if (theLastButtonPress.wasA === 'format') {
 						console.log("last button format detected is yes.");
 						undoStack.push({
 							id: globalLastGrabbedBlobFromDOM.id,
 							blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
 							textContent: globalLastGrabbedBlobFromDOM.textContent
 							});
-						theLastButtonPress.wasA = 'keyboardInput';	
-						break;
-
-					// Here, we are relying upon the values of globalLastGrabbedBlobFromDOM which were set by processMouseClick()
-					case 'keyboardInput':
-						undoStack.push({
-							id: globalLastGrabbedBlobFromDOM.id,
-							blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
-							textContent: globalLastGrabbedBlobFromDOM.textContent
-							});
-						theLastButtonPress.wasA = 'keyboardInput';
-						break;
-
-					case 'scrubber':
-						undoStack.push({
-							id: globalLastGrabbedBlobFromDOM.id,
-							blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
-							textContent: globalLastGrabbedBlobFromDOM.textContent
-							});
-						theLastButtonPress.wasA = 'keyboardInput';
-						break;
-					
-					case 'specialCase':
-						console.log("Special case");
-						undoStack.push({
-							id: globalLastGrabbedBlobFromDOM.id,
-							blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
-							textContent: globalLastGrabbedBlobFromDOM.textContent
-							});
-						theLastButtonPress.wasA = 'keyboardInput';
-						break;
-
-					// otherwise, our previous input was a mouse click into a different blob
-					default:
-						undoStack.push({
-							id: myLocalGrabbedBlobFromDom.id,
-							blobHTML: myLocalGrabbedBlobFromDom.innerHTML,
-							textContent: myLocalGrabbedBlobFromDom.textContent
-							});
-						theLastButtonPress.wasA = 'keyboardInput';
-						break;
-				}
-				console.log("we are firing our new addition to undostack via updateToExtUponSignificantChangeToBlob");
-				updateToExtUponSignificantChangeToBlob('addObjectToUndoStack', {
+							theLastButtonPress.wasA = 'keyboardInput';
+						}
+				} else {
+					// No match, i.e. we have moved to another box, or erstwhile in the previous positive case, we have continued typing 
+					// in towards the same box after a format button.  NOTE THAT THE FIRST TIME THROUGH THIS CONDITION FIRES BECAUSE THE 
+					// CONDITION ONLY BECOMES INVALIDATED AT THE END OF processInput() when 
+					// we do "globalStoredDivIdOfBlob = localInputDivIdOfBlob".
+					switch (theLastButtonPress.wasA) {
+						// The following is for if we did a format change prior and immediately followed it by an input keyboard event
+						// within the same blob, without having clicked upon the mouse anywhere
+						case 'format':
+							console.log("last button format detected is yes.");
+							undoStack.push({
 								id: globalLastGrabbedBlobFromDOM.id,
 								blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
 								textContent: globalLastGrabbedBlobFromDOM.textContent
-								}, myLocalGrabbedBlobFromDom);
+								});
+							theLastButtonPress.wasA = 'keyboardInput';	
+							break;
+	
+						// Here, we are relying upon the values of globalLastGrabbedBlobFromDOM which were set by processMouseClick()
+						case 'keyboardInput':
+							undoStack.push({
+								id: globalLastGrabbedBlobFromDOM.id,
+								blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+								textContent: globalLastGrabbedBlobFromDOM.textContent
+								});
+							theLastButtonPress.wasA = 'keyboardInput';
+							break;
+	
+						case 'scrubber':
+							undoStack.push({
+								id: globalLastGrabbedBlobFromDOM.id,
+								blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+								textContent: globalLastGrabbedBlobFromDOM.textContent
+								});
+							theLastButtonPress.wasA = 'keyboardInput';
+							break;
+						
+						case 'specialCase':
+							console.log("Special case");
+							undoStack.push({
+								id: globalLastGrabbedBlobFromDOM.id,
+								blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+								textContent: globalLastGrabbedBlobFromDOM.textContent
+								});
+							theLastButtonPress.wasA = 'keyboardInput';
+							break;
+	
+						// otherwise, our previous input was a mouse click into a different blob
+						default:
+							undoStack.push({
+								id: myLocalGrabbedBlobFromDom.id,
+								blobHTML: myLocalGrabbedBlobFromDom.innerHTML,
+								textContent: myLocalGrabbedBlobFromDom.textContent
+								});
+							theLastButtonPress.wasA = 'keyboardInput';
+							break;
+					}
+					console.log("we are firing our new addition to undostack via updateToExtUponSignificantChangeToBlob");
+					updateToExtUponSignificantChangeToBlob('addObjectToUndoStack', {
+									id: globalLastGrabbedBlobFromDOM.id,
+									blobHTML: globalLastGrabbedBlobFromDOM.innerHTML,
+									textContent: globalLastGrabbedBlobFromDOM.textContent
+									}, myLocalGrabbedBlobFromDom);
+				}
 			}
+			
 				
 
 			console.log('undoStack from end of processInput is :', undoStack);
@@ -813,58 +802,27 @@
 
 			grabbedBlobByIdFromDOM.innerHTML = mostRecentItemFromStack.blobHTML;
 
-			if (globalDebugModeSet) {
-				console.log('document.getElementById(mostRecentItemFromStack.id).childNodes from performUndoEventTextChange AFTER innerHTML operations', document.getElementById(mostRecentItemFromStack.id).childNodes);
-				}
-
+			console.log('document.getElementById(mostRecentItemFromStack.id).childNodes from performUndoEventTextChange AFTER innerHTML operations', document.getElementById(mostRecentItemFromStack.id).childNodes);
+			console.log('mostRecentItemFromStack.blobHTML.length is ', mostRecentItemFromStack.blobHTML.length);
+			console.log('mostRecentItemFromStack.blobHTML is ', mostRecentItemFromStack.blobHTML);
 
 			requestAnimationFrame(() => {
 				grabbedBlobByIdFromDOM.focus();
 				const anotherRestoreCursorUndoRange = document.createRange();
-				let putCursorHere;
-				if (mostRecentItemFromStack.length % 2 === 0) {
-						putCursorHere = Math.floor(mostRecentItemFromStack.length / 2);
-					} else { 
-						putCursorHere = Math.floor(mostRecentItemFromStack.length / 2) + 1;
-				}
+				
+				// console.log("mostRecentItemFromStack.textContent.length is ", mostRecentItemFromStack.textContent.length);
 
 				const familyOfNodes = document.getElementById(mostRecentItemFromStack.id).childNodes;
-				let familyOfNodesLength = familyOfNodes.length;
-				let currentTotalStringLength = 0; 
-				
-				let index = -1;
-				for (let k = 0 ; (k < familyOfNodesLength) && (currentTotalStringLength <= putCursorHere) ;  k++) {
-					if (familyOfNodes[k].nodeType === Node.ELEMENT_NODE || familyOfNodes[k].nodeType === Node.TEXT_NODE) {
-						console.log('currentlength, putCursorHere, childNode ,', currentTotalStringLength, putCursorHere, familyOfNodes[k]);
-						currentTotalStringLength += familyOfNodes[k].textContent.length;
-						index = k;
-					}
-				} 
-
-				let remainder;
-				if (index > 0){
-					remainder = currentTotalStringLength - putCursorHere;
-				} else {
-					remainder = putCursorHere;
-				}
-
-
-				if (index !== -1) {
-					switch (familyOfNodes[index].nodeType) {
-						case Node.TEXT_NODE || Node.ELEMENT_NODE:
-							if (remainder === 0) {
-								const extraChars = Math.ceil(familyOfNodes[k].textContent.length /2);
-								anotherRestoreCursorUndoRange.setStart(familyOfNodes[index], extraChars);
-								anotherRestoreCursorUndoRange.setEnd(familyOfNodes[index], extraChars);
-							} else {
-								const extraChars = Math.ceil(remainder / 2);
-								anotherRestoreCursorUndoRange.setStart(familyOfNodes[index], extraChars);
-								anotherRestoreCursorUndoRange.setEnd(familyOfNodes[index], extraChars);
-							}
-							break;
-						default:
-							console.log('Weird node type not recognised in performUndoEventTextChange!');
-					}
+			
+				switch (familyOfNodes[index].nodeType) {
+					case Node.TEXT_NODE || Node.ELEMENT_NODE:
+						const extraChars = 1;
+						anotherRestoreCursorUndoRange.setStart(familyOfNodes[index], extraChars);
+						anotherRestoreCursorUndoRange.setEnd(familyOfNodes[index], extraChars);
+						
+						break;
+					default:
+						console.log('Weird node type not recognised in performUndoEventTextChange!');
 				}
 				
 				const mySelection = window.getSelection();
@@ -881,15 +839,7 @@
 			const thePriorInnerHTML = theGrabbedBlobFromDOM.innerHTML;
 			// console.log('theHTML prior is:', theInnerHTML);
 			const thePriorTextContent = theGrabbedBlobFromDOM.textContent;
-			
-			if (false) {
-				undoStack.push({
-					id: theGrabbedBlobFromDOM.id,
-					blobHTML: theInnerHTML,
-					textContent: theTextContent
-				});
-			}
-			
+		
 			undoStack.push({
 				id: theGrabbedBlobFromDOM.id,
 				blobHTML: thePriorInnerHTML,

@@ -989,6 +989,13 @@ export function activate(context: vscode.ExtensionContext){
                                     // Read file using VS Code's file system API
                                     const fileData = await vscode.workspace.fs.readFile(templateUri);
                                     let htmlContent = Buffer.from(fileData).toString('utf8');
+                                    const filename = myCurrentKey?.match(/[^\\/]+$/)?.[0];
+                                    const htmlFilename = filename?.replace(/\.json$/i, ".html");
+                                    const skellRegexp = new RegExp(`\\$\\{skellington\\}`, 'g');
+                                    if (htmlFilename){
+                                        htmlContent = htmlContent.replace(skellRegexp, htmlFilename);
+                                    }
+
                                     const regex = new RegExp(`\\$\\{booglies\\}`, 'g');
                                     
                                     let myMainJsonDataRecord = mainJsonDataRecord.text.replace(/\u003c\u200c/g, '&lt;');
