@@ -1,4 +1,4 @@
-![image of book](https://dmr104.github.io/whisper/images/FromFlier.png)
+![image of book](../images/FromFlier.png)
 
 # Rivers of Imprisonment: Redefining the Metrics of Economic Success
 
