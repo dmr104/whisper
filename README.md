@@ -4,7 +4,7 @@ This is the README for the extension "whisperEdit". This extension to vscode tak
 
 **IMPORTANT INFORMATION** -- This extension is __mutatative__ towards your original files.  It does **not** save an original backup copy.  If you want to keep copies of the original you *MUST* manually do this yourself before editing and exporting to file formats.  
 
-I have allowed the user to specify **bold text** via Alt+b, __underline__ via Alt-u, and *italics* via Alt+i.  There is also Undo via Alt+o.  There is a Toggle button within the webview which allows the user to see where the current segment is which is corresponding to timing data chunks.  Alternatively you may wish to not see this for ease of clarity in depicting continuous text.
+I have allowed the user to specify **bold text** via Alt+b, <u>underline</u> via Alt-u, and *italics* via Alt+i.  There is also Undo via Alt+o.  There is a Toggle button within the webview which allows the user to see where the current segment is which is corresponding to timing data chunks.  Alternatively you may wish to not see this for ease of clarity in depicting continuous text.
 
 To open a webview, press **Alt+p**.  This runs the command "whisperedit: Open or switch to subtitles webview".
 
