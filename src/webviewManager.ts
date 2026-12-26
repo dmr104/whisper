@@ -235,7 +235,7 @@ export class WebviewManager implements vscode.Disposable {
         // we have specifically used a design pattern involving delegation to 
         // doProceedToRunTheLogicWithinOnDidChangeViewState in a way which is specified and 
         // documented at the beginning of this very file.
-        console.log("from wrapper as attemptTheOnDidChangeViewStateLogic");
+        // console.log("from wrapper as attemptTheOnDidChangeViewStateLogic");
         this.doProceedToRunTheLogicWithinOnDidChangeViewState(this.handlerOnDidChangeViewStateSavedObjectOfWebview_B_Or_C);
 
     }
@@ -467,7 +467,7 @@ export class WebviewManager implements vscode.Disposable {
             // Here is our wrapper function which may invoke conditionally doProceedToRunTheLogicWithinOnDidChangeViewState().
             // We invoke this wrapper function to avoid a race condition bettwen the event listener as onDidChangeView State, 
             // and the event Listener as eventListenerDisposable001
-            console.log("ondidChangeViewState from createOrShowWebview");
+            // console.log("ondidChangeViewState from createOrShowWebview");
             this.attemptTheOnDidChangeViewStateLogic();
 
         },
@@ -533,7 +533,7 @@ export class WebviewManager implements vscode.Disposable {
                 foundKey
             } = inputObj;
 
-            console.log("doProceedToRunTheLogic ran");
+            // console.log("doProceedToRunTheLogic ran");
             
             // WHEN WE ARE COMING AWAY FROM A WEBVIEW (MOVING FOCUS AWAY FROM IT),
             // THIS PARTICULAR WEBVIEW WILL BE THE ONE WHICH WE ARE MOVING AWAY FROM;
@@ -601,7 +601,7 @@ export class WebviewManager implements vscode.Disposable {
             // None of these eventualities involve a webview panel being birthed, and all 5 of these 
             // eventualities involve shifts of focus either from a webpanel to a textEditor, or from a 
             // textEditor to a webpanel.
-            console.log("anchor2");
+            // console.log("anchor2");
         
             
         if (theCurrentFocusOfThisParticularWebview){
@@ -712,7 +712,7 @@ export class WebviewManager implements vscode.Disposable {
             // Here is our wrapper function which may invoke conditionally doProceedToRunTheLogicWithinOnDidChangeViewState().
             // We invoke this wrapper function to avoid a race condition bettwen the event listener as onDidChangeView State, 
             // and the event Listener as eventListenerDisposable001
-            console.log("onDidChangeViewState from splitWebview");
+            // console.log("onDidChangeViewState from splitWebview");
             this.attemptTheOnDidChangeViewStateLogic();
 
         },

@@ -3,11 +3,12 @@
 .git/**
 .gitignore
 .gitattributes
+.github/**
 eslint.config.mjs
 
 src/**
 tsconfig.json
 **/*.ts
-.vscode-test.mjs
+scripts/*.mjs
 node_modules/**
 **/test/**
