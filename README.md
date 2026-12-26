@@ -93,6 +93,10 @@ I am also using dbaeumer.vscode-eslint version 3.0.10 hence the "json.validate.e
 
 - Initial release of whisperedit, end of June 2025. 
 
+### 2.0.0
+
+A complete and total refactoring and revamp of the User Experience, eliminating dozens of bugs. Now, production ready, 26th December 2026.
+
 ---
 
 ## Support the developer
